@@ -1,0 +1,6 @@
+stock/
+build/
+artifacts/
+logs/
+src/
+*.log

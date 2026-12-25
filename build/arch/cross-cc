@@ -1,0 +1,27 @@
+#!/bin/sh
+# Cross compiler wrapper: x86_64 host clang -> aarch64 Arch Linux ARM sysroot
+ROOT=/home/jiannlee22/Project/linux/denial-cezanne/build/arch/rootfs
+CLANG=/nix/store/jmgw1yz3xm3bpgrk9r84jkcynskdbd40-clang-21.1.8/bin/clang
+CLANGXX=/nix/store/jmgw1yz3xm3bpgrk9r84jkcynskdbd40-clang-21.1.8/bin/clang++
+RES=/nix/store/2msw5nclhpsm80z65dqmjiv8kkras989-clang-wrapper-21.1.8/resource-root
+GCC=$ROOT/usr/lib/gcc/aarch64-unknown-linux-gnu/16.1.1
+export PATH="/nix/store/kznq2iav6pjmbfffh5hba1nkbvxakayj-lld-21.1.8/bin:$PATH"
+LINK=1
+for a in "$@"; do
+  case "$a" in
+    -c|-S|-E|-M|-MM) LINK=0 ;;
+  esac
+done
+case "$0" in
+  *c++*) CC=$CLANGXX ;;
+  *) CC=$CLANG ;;
+esac
+if [ "$LINK" = 1 ]; then
+  exec "$CC" --target=aarch64-linux-gnu --sysroot="$ROOT" \
+    -resource-dir="$RES" -isystem "$RES/include" \
+    -B"$GCC" -B"$ROOT/usr/lib" -L"$GCC" -L"$ROOT/usr/lib" \
+    -fuse-ld=lld -Wl,--dynamic-linker=/lib/ld-linux-aarch64.so.1 "$@"
+else
+  exec "$CC" --target=aarch64-linux-gnu --sysroot="$ROOT" \
+    -resource-dir="$RES" -isystem "$RES/include" "$@"
+fi

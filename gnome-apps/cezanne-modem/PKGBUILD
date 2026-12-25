@@ -1,0 +1,63 @@
+# Modem userspace for the Redmi K30 Ultra (cezanne): our own NVRAM file
+# service and RPC server for the MT6885 modem (kernel module cezanne_ccci,
+# mainline/modem/ccci), which it boots. The NVRAM is copied once from the
+# stock partitions (cezanne-modem-nvram-import); the modem's OTA
+# configuration files go to /usr/lib/firmware/mediatek/cezanne/mdota (from
+# the stock vendor image, mainline/modem/tools/install-mdota.sh).
+pkgname=cezanne-modem
+pkgver=1.0
+pkgrel=19
+pkgdesc="Modem file service, RPC, boot and call audio for the cezanne"
+arch=(aarch64)
+license=(MIT)
+depends=(e2fsprogs alsa-lib util-linux glib2 json-glib libpulse)
+optdepends=('modemmanager: calls, SMS, mobile data (patched with the mtk-ccmni plugin, packaging/overlays/modemmanager)'
+            'gnome-calls: phone calls'
+            'chatty: SMS'
+            'cezanne-voice: calls through the AP with echo cancelling and noise reduction')
+source=(cezanne-modemd.c
+        cezanne-speechd.c
+        cezanne-modem-nvram-import
+        cezanne-modem.service
+        cezanne-speechd.service
+        78-cezanne-modem.rules
+        cezanne-sim-watch
+        cezanne-sim-watch.service
+        cezanne-sim.conf)
+sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP)
+
+build() {
+  # resident: C, not Python (~0.2 instead of ~11 MiB; speechd ~25 MiB)
+  cc $CFLAGS $CPPFLAGS $LDFLAGS -Wall -o cezanne-modemd cezanne-modemd.c
+  # shellcheck disable=SC2046
+  cc $CFLAGS $CPPFLAGS $LDFLAGS -Wall -o cezanne-speechd cezanne-speechd.c \
+    $(pkg-config --cflags --libs gio-unix-2.0 json-glib-1.0 alsa) -lm
+}
+
+package() {
+  install -Dm755 cezanne-modemd "$pkgdir/usr/bin/cezanne-modemd"
+  install -Dm755 cezanne-speechd "$pkgdir/usr/bin/cezanne-speechd"
+  install -Dm755 cezanne-modem-nvram-import "$pkgdir/usr/bin/cezanne-modem-nvram-import"
+  install -Dm644 cezanne-modem.service "$pkgdir/usr/lib/systemd/system/cezanne-modem.service"
+  install -Dm644 cezanne-speechd.service "$pkgdir/usr/lib/systemd/system/cezanne-speechd.service"
+  install -Dm644 78-cezanne-modem.rules "$pkgdir/usr/lib/udev/rules.d/78-cezanne-modem.rules"
+  # gnome-session 51 skips their X-GNOME-HiddenUnderSystemd autostart entries
+  # and nothing enables the user units they ship instead, so incoming calls
+  # and SMS would go unnoticed until the app is opened by hand
+  local wants="$pkgdir/usr/lib/systemd/user/gnome-session.target.wants"
+  install -d "$wants"
+  ln -s ../calls-daemon.service "$wants/calls-daemon.service"
+  ln -s ../sm.puri.Chatty-daemon.service "$wants/sm.puri.Chatty-daemon.service"
+  # niri: XDG autostart starts them; only once the modem has a SIM
+  # (cezanne-sim-watch), else they and their contacts / accounts services
+  # hold ~186 MB for nothing
+  local u="$pkgdir/usr/lib/systemd/user" d
+  install -Dm755 cezanne-sim-watch "$pkgdir/usr/lib/cezanne-modem/cezanne-sim-watch"
+  install -Dm644 cezanne-sim-watch.service "$u/cezanne-sim-watch.service"
+  install -d "$u/graphical-session.target.wants"
+  ln -s ../cezanne-sim-watch.service "$u/graphical-session.target.wants/cezanne-sim-watch.service"
+  for d in 'app-org.gnome.Calls\x2ddaemon@autostart.service.d' \
+           'app-sm.puri.Chatty\x2ddaemon@autostart.service.d'; do
+    install -Dm644 cezanne-sim.conf "$u/$d/cezanne-sim.conf"
+  done
+}

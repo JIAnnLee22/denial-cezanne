@@ -1,0 +1,4 @@
+#!/bin/sh
+ROOT=/home/jiannlee22/Project/linux/denial-cezanne/build/arch/rootfs
+QEMU=/nix/store/2kg1si8qra7fp9d0w4ydbzb0cnqrdm91-qemu-11.1.1/bin/qemu-aarch64
+exec "$QEMU" -L "$ROOT" "$ROOT/usr/bin/llvm-config" "$@"

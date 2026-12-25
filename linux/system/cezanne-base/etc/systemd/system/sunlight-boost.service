@@ -1,0 +1,10 @@
+[Unit]
+Description=Panel high brightness mode in sunlight (cezanne)
+After=iio-sensor-proxy.service
+
+[Service]
+ExecStart=/usr/local/lib/cezanne/sunlight-boost
+Restart=on-failure
+
+[Install]
+WantedBy=graphical.target

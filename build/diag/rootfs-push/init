@@ -1,0 +1,226 @@
+#!/bin/sh
+# Diagnostic recovery init: USB RNDIS+ACM, receive Arch rootfs over TCP into
+# tmpfs, then switch_root to the Arch systemd/Denial rootfs.
+# Recovery-slot only; clears only misc BCB (32 bytes) like A2 diagnostic init.
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+export HOME=/root
+
+mount -t devtmpfs dev /dev 2>/dev/null
+mkdir -p /dev/pts /dev/shm /proc /sys /run /tmp /var/empty /var/log /root/.ssh /etc/dropbear /newroot
+mount -t proc proc /proc 2>/dev/null
+mount -t sysfs sysfs /sys 2>/dev/null
+mkdir -p /sys/kernel/config 2>/dev/null
+mount -t configfs none /sys/kernel/config 2>/dev/null
+CFS_RC=$?
+mount -t devpts devpts /dev/pts 2>/dev/null
+mount -t tmpfs tmpfs /run 2>/dev/null
+mount -t tmpfs tmpfs /tmp 2>/dev/null
+
+log() {
+	echo "DIAG: $*" > /dev/kmsg 2>/dev/null
+	[ -e /dev/ttyGS0 ] && echo "DIAG: $*" > /dev/ttyGS0 2>/dev/null
+	return 0
+}
+
+log "init start $(uname -a) configfs_rc=$CFS_RC"
+
+# One-shot recovery boot: clear only the first 32 bytes (BCB) of misc so the
+# next reboot returns to MIUI. No other partition writes happen in this init.
+part() {
+	for u in /sys/class/block/*/uevent; do
+		[ -e "$u" ] || continue
+		while IFS= read -r line; do
+			if [ "$line" = "PARTNAME=$1" ]; then
+				b=${u%/uevent}
+				echo "/dev/${b##*/}"
+				return 0
+			fi
+		done < "$u"
+	done
+	return 1
+}
+i=0
+while [ "$i" -lt 50 ]; do
+	misc=$(part misc) && [ -n "$misc" ] && break
+	sleep 0.2
+	i=$((i + 1))
+done
+if [ -n "${misc:-}" ]; then
+	dd if=/dev/zero of="$misc" bs=32 count=1 conv=notrunc,fsync 2>/dev/null && log "cleared BCB on $misc"
+else
+	log "misc partition not found"
+fi
+
+# Archive files may be owned by the build uid; keep root SSH usable.
+chown -R 0:0 /root /etc/dropbear 2>/dev/null
+chmod 700 /root /root/.ssh 2>/dev/null
+chmod 600 /root/.ssh/authorized_keys /etc/dropbear/authorized_keys 2>/dev/null
+
+G=/sys/kernel/config/usb_gadget/g1
+i=0
+while [ "$i" -lt 100 ]; do
+	set -- /sys/class/udc/*
+	[ -e "$1" ] && break
+	sleep 0.2
+	i=$((i + 1))
+done
+log "udc probe i=$i first=$1"
+mkdir -p "$G" 2>/dev/null
+if cd "$G"; then
+	echo 0x18d1 > idVendor
+	echo 0xd003 > idProduct
+	echo 0x0100 > bcdDevice
+	echo 0x0200 > bcdUSB
+	mkdir -p strings/0x409 functions/rndis.usb0 functions/acm.usb0 configs/c.1/strings/0x409
+	echo cezanne-diag > strings/0x409/serialnumber
+	echo "Cezanne diag" > strings/0x409/manufacturer
+	echo "Redmi K30 Ultra diagnostic" > strings/0x409/product
+	echo "RNDIS+ACM" > configs/c.1/strings/0x409/configuration
+	ln -sf "$G/functions/rndis.usb0" configs/c.1/
+	ln -sf "$G/functions/acm.usb0" configs/c.1/
+	set -- /sys/class/udc/*
+	if [ -e "$1" ]; then
+		UDC_NAME=${1##*/}
+		if echo "$UDC_NAME" > UDC; then
+			log "gadget bound to $UDC_NAME"
+		else
+			log "UDC bind failed: $UDC_NAME"
+		fi
+	else
+		log "no UDC available"
+	fi
+	cd /
+else
+	log "cannot create gadget dir"
+fi
+
+i=0
+while [ "$i" -lt 50 ] && [ ! -e /dev/ttyGS0 ]; do
+	sleep 0.2
+	i=$((i + 1))
+done
+log "ttyGS0 exists=$([ -e /dev/ttyGS0 ] && echo yes || echo no)"
+
+IF=
+i=0
+while [ "$i" -lt 100 ]; do
+	for f in /sys/class/net/*; do
+		[ -e "$f" ] || continue
+		n=${f##*/}
+		[ "$n" = lo ] && continue
+		case "$n" in
+			usb*|rndis*|eth*) IF=$n ;;
+		esac
+		[ -n "$IF" ] && break
+	done
+	[ -n "$IF" ] && break
+	# Fallback: first non-lo interface.
+	for f in /sys/class/net/*; do
+		[ -e "$f" ] || continue
+		n=${f##*/}
+		[ "$n" = lo ] && continue
+		IF=$n
+		break
+	done
+	[ -n "$IF" ] && break
+	sleep 0.2
+	i=$((i + 1))
+done
+ip link set lo up 2>/dev/null
+if [ -n "$IF" ]; then
+	ip link set "$IF" up 2>/dev/null
+	ip addr add 172.16.42.1/24 dev "$IF" 2>/dev/null
+	echo 0 > "/proc/sys/net/ipv6/conf/$IF/accept_dad" 2>/dev/null
+	echo 0 > "/proc/sys/net/ipv6/conf/$IF/disable_ipv6" 2>/dev/null
+	ip -6 addr add fe80::1/64 dev "$IF" 2>/dev/null
+	log "net iface $IF ipv4 172.16.42.1/24 ipv6 fe80::1/64"
+else
+	log "no net iface found"
+fi
+
+# Rootfs lives in RAM (tmpfs, 3 GiB cap; target device has 8 GB RAM).
+mount -t tmpfs -o size=3G tmpfs /newroot 2>/dev/null || mount -t tmpfs tmpfs /newroot 2>/dev/null
+log "tmpfs mounted on /newroot"
+
+# Rootfs receiver: host streams an uncompressed tar created from the
+# arch-rootfs-cezanne.tar.zst artifact and connects outbound to fe80::1:44322.
+rm -f /run/rootfs.valid /run/rootfs.failed /run/rootfs.rc /run/rootfs.listening /run/ncin
+mkfifo /run/ncin
+(
+	exec 3<>/run/ncin
+	while [ ! -f /run/rootfs.valid ]; do
+		touch /run/rootfs.listening
+		busybox nc -l -p 44322 <&3 | busybox tar -xf - -C /newroot
+		rc=$?
+		echo "$rc" > /run/rootfs.rc
+		if [ "$rc" = 0 ] && [ -x /newroot/sbin/init ] && [ -x /newroot/usr/bin/denial-session ]; then
+			touch /run/rootfs.valid
+			log "rootfs received OK rc=$rc"
+		else
+			touch /run/rootfs.failed
+			log "rootfs receive failed rc=$rc; retrying"
+			rm -rf /newroot/[!.]* /newroot/.[!.]* /newroot/..?* 2>/dev/null
+			sleep 1
+		fi
+	done
+) &
+RECV_PID=$!
+
+# Control shell during initramfs on TCP 44323 (for diagnostics/debugging).
+(busybox nc -lk -p 44323 -e /bin/sh) &
+SHELL_PID=$!
+log "rootfs receiver port 44322, shell port 44323 ready"
+
+# Wait up to 300s for rootfs; then fall back to ACM serial shell while still
+# accepting a later retry on 44322.
+SERIAL_PID=
+i=0
+while [ "$i" -lt 600 ] && [ ! -f /run/rootfs.valid ]; do
+	sleep 0.5
+	i=$((i + 1))
+	# Restart shell server if it died early.
+	if ! kill -0 "$SHELL_PID" 2>/dev/null; then
+		(busybox nc -lk -p 44323 -e /bin/sh) &
+		SHELL_PID=$!
+	fi
+done
+if [ ! -f /run/rootfs.valid ]; then
+	log "rootfs wait timeout; starting serial fallback shell"
+	if [ -e /dev/ttyGS0 ]; then
+		busybox setsid sh -i </dev/ttyGS0 >/dev/ttyGS0 2>&1 &
+		SERIAL_PID=$!
+	fi
+	while [ ! -f /run/rootfs.valid ]; do
+		sleep 1
+	done
+fi
+
+# Prepare Arch rootfs for tmpfs-root boot.
+sed -i 's/^LABEL=cezanne-root/#LABEL=cezanne-root/' /newroot/etc/fstab
+rm -f /newroot/etc/systemd/system/multi-user.target.wants/cezanne-usb-diag.service
+# RAM test: keep the new vendor network/modem services disabled initially so
+# sshd/Denial come up even if a driver hangs; start them manually for diagnosis.
+for svc in cezanne-wifi.service cezanne-bt.service cezanne-modem.service \
+           cezanne-modem-nvram.service cezanne-speechd.service ModemManager.service \
+           bluetooth.service cezanne-bootok.service; do
+	rm -f "/newroot/etc/systemd/system/multi-user.target.wants/$svc"
+	rm -f "/newroot/etc/systemd/system/bluetooth.target.wants/$svc"
+done
+# Also prevent D-Bus auto-activation of ModemManager/BlueZ during RAM diagnosis.
+rm -f /newroot/usr/share/dbus-1/system-services/org.freedesktop.ModemManager1.service
+rm -f /newroot/usr/share/dbus-1/system-services/org.bluez.service
+mkdir -p /newroot/etc/systemd/system/serial-getty@ttyGS0.service.d
+cp /autologin.conf /newroot/etc/systemd/system/serial-getty@ttyGS0.service.d/autologin.conf
+mkdir -p /newroot/etc/systemd/system/getty.target.wants
+ln -sf /usr/lib/systemd/system/serial-getty@.service /newroot/etc/systemd/system/getty.target.wants/serial-getty@ttyGS0.service
+chmod 700 /newroot/root /newroot/root/.ssh /newroot/home/alarm /newroot/home/alarm/.ssh 2>/dev/null
+chmod 600 /newroot/root/.ssh/authorized_keys /newroot/home/alarm/.ssh/authorized_keys 2>/dev/null
+log "rootfs prepared; switching root"
+
+kill "$SHELL_PID" 2>/dev/null
+kill "$RECV_PID" 2>/dev/null
+[ -n "${SERIAL_PID:-}" ] && kill "$SERIAL_PID" 2>/dev/null
+umount /run 2>/dev/null
+umount /tmp 2>/dev/null
+exec switch_root /newroot /sbin/init

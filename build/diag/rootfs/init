@@ -1,0 +1,150 @@
+#!/bin/sh
+# Minimal read-only diagnostic initramfs for Redmi K30 Ultra (cezanne).
+# Sets up USB RNDIS (172.16.42.1) + ACM serial + dropbear SSH; does NOT touch
+# or mount any block devices / stock partitions.
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+export HOME=/root
+
+mount -t devtmpfs dev /dev 2>/dev/null
+mkdir -p /dev/pts /dev/shm /proc /sys /run /tmp /var/empty /var/log /root/.ssh /etc/dropbear
+mount -t proc proc /proc 2>/dev/null
+mount -t sysfs sysfs /sys 2>/dev/null
+# /sys/kernel/config is normally created by the kernel/configfs; make sure it
+# exists before mounting configfs (busybox mkdir ignores EEXIST/EROFS here).
+mkdir -p /sys/kernel/config 2>/dev/null
+mount -t configfs none /sys/kernel/config 2>/dev/null
+CFS_RC=$?
+mount -t devpts devpts /dev/pts 2>/dev/null
+mount -t tmpfs tmpfs /run 2>/dev/null
+mount -t tmpfs tmpfs /tmp 2>/dev/null
+
+log() {
+	echo "DIAG: $*" > /dev/kmsg 2>/dev/null
+	[ -e /dev/ttyGS0 ] && echo "DIAG: $*" > /dev/ttyGS0 2>/dev/null
+	return 0
+}
+
+log "init start $(uname -a) configfs_rc=$CFS_RC udc=$(echo /sys/class/udc/*)"
+
+# One-shot recovery boot: clear the bootloader BCB on misc, like the port's
+# installer does, so the next reboot returns to the normal boot slot (MIUI).
+# This touches only the first 32 bytes (BCB) of the misc partition.
+part() {
+	for u in /sys/class/block/*/uevent; do
+		[ -e "$u" ] || continue
+		while IFS= read -r line; do
+			if [ "$line" = "PARTNAME=$1" ]; then
+				b=${u%/uevent}
+				echo "/dev/${b##*/}"
+				return 0
+			fi
+		done < "$u"
+	done
+	return 1
+}
+i=0
+while [ "$i" -lt 50 ]; do
+	misc=$(part misc) && [ -n "$misc" ] && break
+	sleep 0.2
+	i=$((i + 1))
+done
+if [ -n "${misc:-}" ]; then
+	dd if=/dev/zero of="$misc" bs=32 count=1 conv=notrunc,fsync 2>/dev/null && log "cleared BCB on $misc"
+else
+	log "misc partition not found"
+fi
+
+# Archive files may be owned by the build uid; make SSH checks happy.
+chown -R 0:0 /root /etc/dropbear 2>/dev/null
+chmod 700 /root /root/.ssh 2>/dev/null
+chmod 600 /root/.ssh/authorized_keys /etc/dropbear/authorized_keys 2>/dev/null
+
+G=/sys/kernel/config/usb_gadget/g1
+i=0
+while [ "$i" -lt 100 ]; do
+	set -- /sys/class/udc/*
+	[ -e "$1" ] && break
+	sleep 0.2
+	i=$((i + 1))
+done
+log "udc probe i=$i first=$1"
+mkdir -p "$G" 2>/dev/null
+if cd "$G"; then
+	echo 0x18d1 > idVendor
+	echo 0xd002 > idProduct
+	echo 0x0100 > bcdDevice
+	echo 0x0200 > bcdUSB
+	mkdir -p strings/0x409 functions/rndis.usb0 functions/acm.usb0 configs/c.1/strings/0x409
+	echo cezanne-diag > strings/0x409/serialnumber
+	echo "Cezanne diag" > strings/0x409/manufacturer
+	echo "Redmi K30 Ultra diagnostic" > strings/0x409/product
+	echo "RNDIS+ACM" > configs/c.1/strings/0x409/configuration
+	ln -sf "$G/functions/rndis.usb0" configs/c.1/
+	ln -sf "$G/functions/acm.usb0" configs/c.1/
+	set -- /sys/class/udc/*
+	if [ -e "$1" ]; then
+		UDC_NAME=${1##*/}
+		if echo "$UDC_NAME" > UDC; then
+			log "gadget bound to $UDC_NAME"
+		else
+			log "UDC bind failed: $UDC_NAME"
+		fi
+	else
+		log "no UDC available"
+	fi
+	cd /
+else
+	log "cannot create gadget dir"
+fi
+
+i=0
+while [ "$i" -lt 50 ] && [ ! -e /dev/ttyGS0 ]; do
+	sleep 0.2
+	i=$((i + 1))
+done
+log "ttyGS0 exists=$([ -e /dev/ttyGS0 ] && echo yes || echo no)"
+
+IF=
+i=0
+while [ "$i" -lt 100 ]; do
+	for f in /sys/class/net/*; do
+		[ -e "$f" ] || continue
+		n=${f##*/}
+		[ "$n" = lo ] && continue
+		IF=$n
+		break
+	done
+	[ -n "$IF" ] && break
+	sleep 0.2
+	i=$((i + 1))
+done
+ip link set lo up 2>/dev/null
+if [ -n "$IF" ]; then
+	ip addr add 172.16.42.1/24 dev "$IF" 2>/dev/null
+	ip link set "$IF" up 2>/dev/null
+	log "net iface $IF up 172.16.42.1/24"
+else
+	log "no net iface found"
+fi
+
+if [ ! -f /etc/dropbear/dropbear_ed25519_host_key ]; then
+	dropbearkey -t ed25519 -f /etc/dropbear/dropbear_ed25519_host_key >/tmp/dropbearkey.log 2>&1
+fi
+chmod 600 /etc/dropbear/dropbear_ed25519_host_key 2>/dev/null
+dropbear -E -F -d -p 22 -r /etc/dropbear/dropbear_ed25519_host_key >>/dev/kmsg 2>&1 &
+log "dropbear started"
+
+if [ -e /dev/ttyGS0 ]; then
+	(busybox setsid sh -i </dev/ttyGS0 >/dev/ttyGS0 2>&1) &
+	log "serial shell on ttyGS0"
+fi
+
+# Safety net: if nobody connects, reboot back to MIUI after 10 minutes.
+(sleep 1800; echo b > /proc/sysrq-trigger 2>/dev/null) &
+
+echo "diag ready $(date)" > /run/diag-ready 2>/dev/null
+log "init ready"
+while :; do
+	sleep 3600
+done

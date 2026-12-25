@@ -1,0 +1,346 @@
+{
+  "schema": 1,
+  "project": "denial-cezanne",
+  "locked_at": "2026-12-25T03:00:00Z",
+  "updated_at": "2026-12-25T19:00:00Z",
+  "device": {
+    "model": "M2006J10C",
+    "codename": "cezanne",
+    "soc": "mt6885",
+    "soc_model": "MT6889Z/CZA",
+    "miui": "V14.0.5.0.SJNCNXM",
+    "android": "12",
+    "build_fingerprint": "Redmi/cezanne/cezanne:12/SP1A.210812.016/V14.0.5.0.SJNCNXM:user/release-keys",
+    "bootloader_observed": "unlocked",
+    "bootloader_evidence": "proc/cmdline androidboot.vbmeta.device_state=unlocked, androidboot.verifiedbootstate=orange; runtime getprop masked as locked/green (see logs/a0-cmdline-unlock-evidence.txt)",
+    "ab_update": false,
+    "boot_partition_bytes": 67108864,
+    "super_partition_bytes": 9126805504
+  },
+  "sources": [
+    {
+      "name": "cezanne-linux-port",
+      "url": "https://github.com/JIAnnLee22/cezanne-linux-port.git",
+      "branch": "main",
+      "commit": "e15dbbd",
+      "upstream_url": "https://github.com/DrShadow34/cezanne-linux-port.git",
+      "upstream_commit": "f6c3dfcdede1cb06cbd75449b7153b7b5d4f263f",
+      "path": "src/cezanne-linux-port",
+      "split": "kernel/boot code only; userspace split into denial-cezanne"
+    },
+    {
+      "name": "linux-perpetua",
+      "url": "https://github.com/denialwm/linux-perpetua.git",
+      "branch": "perpetua/v7.3",
+      "commit": "18f06e51ea76794046fc8ad9c080e6f0d93037ef",
+      "path": "src/linux-perpetua"
+    },
+    {
+      "name": "phonewave",
+      "url": "https://github.com/denialwm/phonewave.git",
+      "branch": "main",
+      "commit": "01f2aba85e9a7b5390eb015a11fbf39e64bb8406",
+      "path": "src/phonewave"
+    },
+    {
+      "name": "denial",
+      "url": "https://github.com/denialwm/denial.git",
+      "branch": "main",
+      "commit": "ffdf3ffcdad38e533ae99e55d0afa54c90915ef9",
+      "path": "src/denial"
+    }
+  ],
+  "reference_sources": [
+    {
+      "name": "Xiaomi_Kernel_OpenSource",
+      "url": "https://github.com/MiCode/Xiaomi_Kernel_OpenSource.git",
+      "branch": "cezanne-r-oss",
+      "commit": "9be022c0db171ac622e528752410d613c0e4e64d",
+      "cloned": false
+    },
+    {
+      "name": "denial-apps",
+      "url": "https://github.com/denialwm/denial-apps.git",
+      "commit": "8ddbc4a2837b63fd9d6f862a7705cdcc6db5cc54",
+      "cloned": false
+    },
+    {
+      "name": "droidloom",
+      "url": "https://github.com/denialwm/droidloom.git",
+      "commit": "e5746b5f399f56400b50ef8250396c2a86cbbc8f",
+      "cloned": false
+    }
+  ],
+  "kernel_cezanne": {
+    "version": "7.3.1",
+    "pkgrel": 33,
+    "release": "7.3.1-cezanne33",
+    "tarball": "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.1.tar.xz",
+    "tarball_sha256": "fa595aad93734f829c963c2a90ef7c3673224fd7fdae7b49406e397cde2de231",
+    "patches_count": 84,
+    "patch_last": "9999-DEBUG-early-ramlog-markers.patch",
+    "mtk_git_sources": {
+      "conninfra": "db63c376c7d0b4523990ae9dcbdb7694fbf0ca1c",
+      "wlan-adaptor": "11353556671e288dfe73ff7abbdc24dbeb28420e",
+      "wlan-core-gen4m": "fa87f7db913bd36e517fe03c99f67d827a8bf64c",
+      "common": "2993f4be3ed27009c5a61daae4749150faf119e5",
+      "connfem": "8a665a04c76989bafbf2bf664abf7e1901c23ca8",
+      "bt-mt66xx": "1d54bce193752325fe3f37ef54cff1e75711882b",
+      "gps": "de1d61d93862540cd30ded68214fbaba1677dd3d"
+    },
+    "pkgbuild_sha256": "13ec2b250d784b506dc061f0536764ec3522470a78d85f417a66ec39cf7df615",
+    "config_sha256": "590dbb7caffb38c642b9f61d6e2bbb6a48ccd7ad1e00dcd0ef3216c1f8f78150",
+    "makepkg_host_conf_sha256": "759d17dc99ab79f33d9025c07e62bfad1312b8d95133447930a968821efee903"
+  },
+  "host_toolchain": {
+    "host": "NixOS 27.05 x86_64, Linux 7.3.9-zen1",
+    "clang": "21.1.8",
+    "lld": "21.1.8",
+    "llvm": "21.1.8",
+    "make": "4.4.1",
+    "python3": "3.14.7",
+    "bc": "1.08.2",
+    "dtc": "1.8.1",
+    "makepkg": "pacman 7.1.0-unstable-2026-01-25 (nixpkgs)",
+    "fakeroot": "1.38.1",
+    "android_tools": "37.0.1 (mkbootimg/unpack_bootimg/avbtool)",
+    "note": "NixOS host has no /etc/makepkg.conf and no /bin/bash; build uses nix shell PATH and a local derived makepkg config."
+  },
+  "stock_artifacts": {
+    "boot_img_sha256": "1b9b24c38cfdc4e40c145196cbc830f840fbf88cfe54c6b49d739f1397ca0054",
+    "boot_img_bytes": 67108864,
+    "stock_firmware_sha256": "1b83a695ffc9bea09c21681a6116b30e25eec7869ca01ad19fdbceafc0c3b53a",
+    "stock_firmware_bytes": 3346525,
+    "vendor_stock_tar_sha256": "ebb56ac7f4a47bac33c1e02cee0181186eee65e180bdd9db872cf061ab41bf64",
+    "vendor_stock_tar_bytes": 40068608
+  },
+  "build_artifacts": {
+    "linux-cezanne": {
+      "file": "artifacts/packages/linux-cezanne-7.3.1-33-aarch64.pkg.tar.xz",
+      "bytes": 34011956,
+      "sha256": "113540d0ac8be58d0d00945bf31410510db6e1079ae7f97d3bd52f961da619bd",
+      "kernel_release": "7.3.1-cezanne33",
+      "files": 972,
+      "modules": 959,
+      "image_bytes": 32438784,
+      "dtb_bytes": 68589,
+      "boot_img": "artifacts/boot-cezanne-7.3.1-33-aarch64.img",
+      "boot_img_bytes": 67108864,
+      "boot_img_sha256": "bd81dcfa3cd5c2c090203daee6bfd1c8a6b99e28d6d9162fc34c0d6d4b15297b"
+    },
+    "cezanne-firmware": {
+      "file": "artifacts/packages/cezanne-firmware-20261108-1-any.pkg.tar.xz",
+      "bytes": 1278112,
+      "sha256": "5baf5968842aa8d564054a8b7fed501c05e0866c0740326437d6a82217b9cd0d",
+      "firmware_files": 175
+    },
+    "cezanne_dtb": {
+      "file": "artifacts/cezanne-7.3.1-33.dtb",
+      "bytes": 68589,
+      "sha256": "b02896ea8e63715dda4ea1bda0f5b65aec712b77dc2df5a0cc8cc13211504fca"
+    },
+    "diag_boot_img": {
+      "file": "artifacts/boot-diag-cezanne.img",
+      "bytes": 67108864,
+      "sha256": "d416807b1994716a6f145410b57e86e6d488c4c00f0f8cb6d7f58a98d717bcfe",
+      "purpose": "A2 minimal memory-only diagnostic boot (RNDIS+SSH / ACM serial shell); no partition writes",
+      "plan": "docs/a2-device-test-plan.md",
+      "executed": true,
+      "attempts": 1,
+      "result": "failed",
+      "result_note": "fastboot boot downloaded boot.img OKAY then Booting FAILED (usb_read failed: No such device); device rebooted to stock MIUI; boot partition hash unchanged; pstore has no mainline/diag logs",
+      "result_doc": "docs/a2-device-test-result.md"
+    },
+    "recovery_diag_img": {
+      "file": "artifacts/recovery-diag-cezanne.img",
+      "bytes": 134217728,
+      "sha256": "1883f73d9beca6b8393e002dd4da9d7feecd6884076cfa8a45252b2f934b9b93",
+      "purpose": "recovery-slot diagnostic boot used for successful A2 kernel/userspace/USB smoke test; stock recovery restored after test",
+      "executed": true,
+      "result": "success",
+      "result_doc": "docs/a2-device-test-result.md"
+    },
+    "a2_device_boot": {
+      "kernel_booted": true,
+      "kernel_release": "7.3.1-cezanne33",
+      "init_reached": true,
+      "usb_gadget": "18d1:d002 (RNDIS+ACM)",
+      "serial_shell": "/dev/ttyACM0",
+      "drm_nodes": ["card0", "card0-DSI-1", "card1", "renderD128"],
+      "power_supply_nodes": ["battery", "bq25970", "mt6360-chg.5.auto", "tcpm-source-psy-mt6360-tcpc.8.auto"],
+      "nonfatal_log": "mtk-power-controller 10006000.syscon:power-controller: Timed out. Forcing sync_state() (fw_devlink sync_state timeout)",
+      "dropbear_error": "Early exit: Invalid argument: 22",
+      "dmesg_log": "logs/a2-diag-dmesg.txt",
+      "dmesg_sha256": "cf984de7c0ab8804cd8b7baa9c0ceaf6f1172d9a9efae30b3133c6988a010bf4",
+      "recovery_restored": true,
+      "partitions_final": {
+        "boot": "1b9b24c38cfdc4e40c145196cbc830f840fbf88cfe54c6b49d739f1397ca0054",
+        "recovery": "1b8c844932c50e559138c04218d768877240b0726c9f4989550f7164e989a940",
+        "misc": "23e8bfe7145f7a9b5e02b65eb1a013978a43b2f160538b8f59155cc70c56676c"
+      }
+    },
+    "a1_verification": {
+      "ok": true,
+      "checks_passed": 13,
+      "checks_total": 13,
+      "log": "logs/a1-verify.json",
+      "boot_unpack_log": "logs/a1-boot-unpack.txt",
+      "boot_avb_log": "logs/a1-boot-avb.txt",
+      "stock_dtb_section_sha256": "4863a2350631f941112771a084e6fa6d0cfb408f49838f977939b2e82c107229",
+      "no_device_write": true,
+      "package_install_hook_not_executed": true
+    },
+    "arch_rootfs": {
+      "file": "artifacts/arch-rootfs-cezanne.tar.zst",
+      "bytes": 598591504,
+      "sha256": "3c53309ee6e2bf2f51e242c15c681ff7a2c69b22cc76fc91073027a1565a73c0",
+      "unpacked_bytes": 2047837032,
+      "files": 39246,
+      "dirs": 4806,
+      "symlinks": 2702,
+      "hardlinks": 2039,
+      "base_rootfs": "ArchLinuxARM-aarch64-latest.tar.gz sha256 42a4eeaa038994ffd31fa173256ef2f0ef511358eeb41b9ea1f8626391b9b319",
+      "denial": "0.7.10-1",
+      "denial_flutter_engine": "1:0.7.10-1 (Flutter Engine ABI 3.50.3.denial1)",
+      "kernel": "7.3.1-cezanne33 (Image 32438784 bytes, 959 modules)",
+      "firmware_files": 177,
+      "mesa": "26.2.6 + cezanne-linux-port patches 0001-0018; Arch rootfs sysroot cross build; installed over /usr",
+      "mesa_archive": {
+        "file": "artifacts/mesa-cezanne-26.2.6-aarch64.tar.zst",
+        "bytes": 9123633,
+        "sha256": "3b79467b52d738ccac063c665148de2d6e071d3a3866efb51257c83191dccb44"
+      },
+      "verify_ok": true,
+      "verify_passed": 147,
+      "verify_total": 147,
+      "verify_report": "logs/arch-rootfs-verify.json",
+      "pack_report": "logs/arch-rootfs-pack.json",
+      "mesa_pack_report": "logs/mesa-arch-pack.json",
+      "doc": "docs/a3-arch-rootfs.md",
+      "network_fix_doc": "docs/a3-network-fix.md",
+      "network_integration": {
+        "wifi_bt": "cezanne-wifi-up/cezanne-bt-up units + NetworkManager configs + bluez 5.88-1/bluetoothd",
+        "cellular": "cezanne-modemd + cezanne-speechd + cezanne-modem-nvram-import + udev rules + patched ModemManager 1.24.2-cezanne6 with mtk-ccmni plugin",
+        "boot_slot_note": "cezanne_ccci probe requires lk md1img/hdr_tbl_inf tags only present on normal boot-slot boot; recovery-slot RAM test cannot bring up cellular modem",
+        "bootsel_helper": "cezanne-bootok.service + cezanne-reboot-miui"
+      },
+      "device_test_plan": "docs/a3-device-test-plan.md",
+      "device_test_result": "docs/a3-device-test-result.md",
+      "device_tested": true,
+      "device_written": false
+    },
+    "recovery_arch_push_img": {
+      "file": "artifacts/recovery-arch-push.img",
+      "bytes": 134217728,
+      "sha256": "017083ef6d1f7379da3a850e7a0e2ffcc4bb6719712f63ae26e26d4577c52ab3",
+      "purpose": "recovery-slot diagnostic image for A3 RAM tmpfs rootfs over USB RNDIS TCP push (regulatory.db; RAM test disables new vendor network/modem services initially; kmsg serial logger started manually over SSH for WiFi step diagnostics)",
+      "build_script": "build/a3-build-push-image.sh",
+      "build_log": "logs/a3-push-image-build.log",
+      "executed": true,
+      "result": "success (historical A3 validation with earlier hash); updated image not yet device-tested",
+      "result_doc": "docs/a3-device-test-result.md"
+    },
+    "boot_arch_push_img": {
+      "file": "artifacts/boot-arch-push.img",
+      "bytes": 67108864,
+      "sha256": "627cb6968cd134cb260e41ecef4bfa138134056a8169b763c7bc8f9aa819791d",
+      "purpose": "boot-slot chooser test image (CHOOSER=1 with MIUI fallback) for cellular modem validation; lk loads md1img only on boot-slot boot",
+      "build_script": "build/a3-build-boot-push-image.sh",
+      "build_log": "logs/a3-boot-push-image-build.log",
+      "original_image_size": 36962304,
+      "avb_partition": "boot",
+      "executed": false,
+      "requires_authorization": true,
+      "note": "built offline; not flashed to boot partition"
+    },
+    "a3_device_boot": {
+      "kernel_booted": true,
+      "kernel_release": "7.3.1-cezanne33",
+      "rootfs_mode": "RAM tmpfs rootfs pushed over USB RNDIS TCP (recovery slot)",
+      "systemd_state": "running",
+      "denial_service": "active (running)",
+      "denial_window": "org.denialwm.Welcome focused, drawing",
+      "drm_output": "DSI-1 connected 1080x2400, 121.718 Hz preferred, 60.859 Hz alternate; scale 1.75",
+      "egl": "EGL 1.5 panfrost, OpenGL core 3.1 Mesa 26.2.6, Mali-G77 MC9 (Panfrost)",
+      "gles": "GLES 3.2 context BAD_MATCH, fallback hardware GLES 3.0 compositor/screencopy/Flutter raster",
+      "vulkan": "Mali-G77 MC9 deviceID 0x90800011 DRIVER_ID_MESA_PANVK panvk Mesa 26.2.6",
+      "input_unlock": "uinput KEY_POWER wake + keyboard password unlock verified; session locked=false, output powered=true",
+      "issues": [
+        "nonfatal camera sensor deferred-probe Oops (BRK) in __video_register_device via cezanne_camsv/cezanne_sensor",
+        "repeated fuse: Unknown symbol (err -2)",
+        "mt6360-tcpc failed to register tcpci port; mtk-socinfo ENOENT; cezanne-scp initial EINVAL then ready",
+        "ALSA Playback_1 no backend DAIs/UCM routing not configured; xdg-document-portal.service failed"
+      ],
+      "logs": {
+        "pre_state": "logs/a3-pre-state.txt",
+        "pre_state_sha256": "4b8b28a69a051f976f4eb293178f3b36479e7a580d253f57723b7b600548a029",
+        "collect": "logs/a3-collect-20261225T162228.txt",
+        "collect_sha256": "407765d406601a10cffe5a8ffae4f45a3967b368e2e236518c1b3952c992b68d",
+        "query": "logs/a3-query-20261225T162250.txt",
+        "query_sha256": "5476d53694c701584763ea59e9b57a91b11f70d503fde63a03130db4fae8da4d",
+        "post_unlock": "logs/a3-post-unlock-20261225T162418.txt",
+        "post_unlock_sha256": "cc11fc6c48d2a2b938f97941884af5c5da56af09e618e6f691d2e5a14f175498"
+      },
+      "recovery_restored": true,
+      "partitions_final": {
+        "boot": "1b9b24c38cfdc4e40c145196cbc830f840fbf88cfe54c6b49d739f1397ca0054",
+        "recovery": "1b8c844932c50e559138c04218d768877240b0726c9f4989550f7164e989a940",
+        "misc": "23e8bfe7145f7a9b5e02b65eb1a013978a43b2f160538b8f59155cc70c56676c"
+      }
+    }
+  },
+  "offline_build_environment": {
+    "nixpkgs_source": "/nix/store/r5l65vg4gi4dnx54zkwagfb8jmlqniy5-source",
+    "clang_unwrapped": "/nix/store/jmgw1yz3xm3bpgrk9r84jkcynskdbd40-clang-21.1.8/bin/clang",
+    "lld": "/nix/store/kznq2iav6pjmbfffh5hba1nkbvxakayj-lld-21.1.8/bin/ld.lld",
+    "makepkg_host_conf": "build/makepkg-host.conf",
+    "makepkg_host_conf_sha256": "1d45efa38978b3f03081c2a3a7733fb6f47861ae5c41aa483d8b84e358a9e4a3",
+    "build_scripts_sha256": {
+      "run-linux-cezanne.sh": "10d180d6e87191e4dc35b76124344ded68e9eb7dfc36f7dc318a7ce8a900c6c3",
+      "run-linux-cezanne-resume.sh": "d58dea518cb0934cf62d10d5ab7b33571b7cb04892e8bf8a34677c54fc2d0fa1",
+      "verify-artifacts.py": "e9d9e6e98f38a551a04ed106e47a257ec689f2c39ef5ff0d0bfb14371c51fb38",
+      "mesa-cezanne.nix": "2fc68bdb1b12bd538c328708bfa367787e0aecd3979932c8d62fd43730674cb3",
+      "fakebin/ld.lld.tpl": "e0c3600af5e26e3d29c46a99bedfa38b554bcc62872c106c662178aa59c28db9"
+    },
+    "deviations": [
+      "Nix clang wrapper target-build dispatch to unwrapped clang with wrapped resource-root include",
+      "openssl PKG_CONFIG_PATH/LD_LIBRARY_PATH for host extract-cert",
+      "KALLSYMS_EXTRA_PASS=1 plus ld.lld wrapper dropping --fix-cortex-a53-843419 (A53-only erratum; avoids lld synthetic __CortexA53843419_* veneer symbols breaking kallsyms convergence; config/source unchanged)",
+      "final package produced via resume build over the cleanly prepared/extracted tree after link fix; build/run-linux-cezanne.sh updated with all fixes for clean rebuild"
+    ],
+    "mesa_a1_4": {
+      "status": "resolved",
+      "resolution": "built Mesa 26.2.6 + patches 0001-0018 with Arch Linux ARM rootfs sysroot (clang 21.1.8 cross, sysroot LLVM 23.1.7/glibc 2.43); installed into Arch rootfs and archived as artifacts/mesa-cezanne-26.2.6-aarch64.tar.zst",
+      "baseline": "mesa-26.2.6.tar.xz sha256 b9436b3e1a8be76fbd4823dc884f90596ab7c6ac5e1867a305e66ffccfb31a92",
+      "patches_applied": "18/18",
+      "arch_build_log": "logs/arch-mesa-build.log",
+      "arch_setup_log": "logs/arch-mesa-setup.log",
+      "verify_report": "logs/arch-rootfs-verify.json",
+      "nix_cross_note": "Nix cross full/panfrost-only Mesa outputs built but require Nix LLVM linked against GLIBC_2.44; unusable on Arch rootfs glibc 2.43",
+      "reason": "NixOS host cross GCC 16.2.0 build failed in libgomp target.c -Werror=format-truncation; Arch ARM/chroot environment required",
+      "log": "logs/mesa-build.log",
+      "gcc_log": "logs/gcc-cross-build.log"
+    },
+    "recovery_rom": {
+      "file": "stock/rom/cezanne_images_V14.0.5.0.SJNCNXM_20230705.0000.00_12.0_cn_1342c50d37.tgz",
+      "expected_bytes": 5675852185,
+      "status": "incomplete_at_report_time",
+      "source": "https://cdnorg.d.miui.com/V14.0.5.0.SJNCNXM/cezanne_images_V14.0.5.0.SJNCNXM_20230705.0000.00_12.0_cn_1342c50d37.tgz"
+    }
+  },
+  "authorization": {
+    "phase_A_offline_only": true,
+    "device_write_allowed": false,
+    "a2_recovery_diag_authorized_completed": true,
+    "a2_stock_recovery_restored": true,
+    "a3_device_validation_authorized_executed": true,
+    "a3_stock_recovery_restored": true,
+    "a3_partitions_match_baseline": true,
+    "network_fix_offline_completed": true,
+    "wifi_device_retest_requires_authorization": true,
+    "boot_slot_modem_test_requires_authorization": true,
+    "rootfs_offline_build_completed": true,
+    "next_device_action_requires_separate_authorization": true,
+    "notes": "A2 recovery-slot diagnostic test and A3 RAM rootfs validation were separately authorized and completed; stock recovery restored and boot/recovery/misc hashes match baseline. Network fix (WiFi/BT scripts+bluez, cezanne-modem userspace, patched ModemManager, boot-slot chooser image) was built offline only; no new device the flash/boot/write was performed. Re-testing updated rootfs via recovery slot or testing cellular via boot slot requires a new explicit authorization with backup/recovery/stop conditions per plan section 2.2 (boot slot backup: stock/boot.img)."
+  }
+}
