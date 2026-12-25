@@ -21,6 +21,17 @@ Kernel and boot-chain code lives in the separate repository
   - `SHELL.md`, `GAMES.md`, images and logos
 - Upstream original port README: `docs/upstream-cezanne-linux-port-README.md`
 
+## NixOS + Denial
+
+`flake.nix` + `nixos/` contain the starting NixOS integration scaffold:
+- `nixosModules.cezanne` (cezanne hardware, custom kernel from `cezanne-linux-port`, Wi-Fi/BT services)
+- `nixosModules.denial-phone` (Denial phone systemd session service)
+- `nixosConfigurations.cezanne` and `packages.aarch64-linux.cezanne-kernel`
+
+See `nixos/README.md` for current limitations (upstream Denial Nix package is
+x86_64-only; provide an aarch64 package to enable the graphical session) and
+build notes.
+
 Stock firmware/calibration backups, build caches, logs and artifacts are ignored
 and remain local only.
 
