@@ -120,6 +120,27 @@ stdenvNoCC.mkDerivation {
       $out/lib/elogind \
       $out/lib/systemd || true
 
+    # Rewrite Arch package prefixes (/usr/...) to store paths; NixOS has no /usr.
+    substituteInPlace "$out/lib/systemd/system/denial-protect@.service" \
+      --replace-fail "/bin/sh /usr/lib/denial/denial-protect-session" \
+        "${bash}/bin/bash $out/lib/denial/denial-protect-session" \
+      --replace-fail "[Service]" "[Service]
+Environment=\"PATH=${runtimePath}\""
+    substituteInPlace "$out/lib/systemd/user/denial-portal.service" \
+      --replace-fail "/usr/bin/denial-portal" "$out/bin/denial-portal"
+    substituteInPlace "$out/lib/systemd/user/denial-polkit-agent.service" \
+      --replace-fail "/usr/bin/denial-polkit-agent" "$out/bin/denial-polkit-agent"
+    substituteInPlace "$out/share/dbus-1/services/org.freedesktop.impl.portal.desktop.denial.service" \
+      --replace-fail "/usr/bin/denial-portal" "$out/bin/denial-portal"
+    for desktop in \
+      "$out/share/applications/org.denialwm.Settings.desktop" \
+      "$out/share/applications/org.denialwm.Welcome.desktop"; do
+      [ -f "$desktop" ] && substituteInPlace "$desktop" \
+        --replace-fail "/usr/lib/denial-apps/settings" "$out/lib/denial-apps/settings"
+    done
+    [ -f "$out/share/wayland-sessions/denial.desktop" ] && substituteInPlace "$out/share/wayland-sessions/denial.desktop" \
+      --replace-fail "/usr/bin/denial-session" "$out/bin/denial-session"
+
     # The launcher resolves tools such as systemctl/Xwayland through PATH.
     if [ -f "$out/bin/denial-session" ] && [ ! -L "$out/bin/denial-session" ]; then
       wrapProgram "$out/bin/denial-session" --prefix PATH : ${runtimePath}
