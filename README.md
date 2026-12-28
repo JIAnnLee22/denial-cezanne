@@ -24,7 +24,8 @@ Kernel and boot-chain code lives in the separate repository
 ## NixOS + Denial
 
 `flake.nix` + `nixos/` contain the starting NixOS integration scaffold:
-- `nixosModules.cezanne` (cezanne hardware, custom kernel from `cezanne-linux-port`, Wi-Fi/BT services)
+- `nixosModules.cezanne` (cezanne hardware, custom kernel from `cezanne-linux-port`, Wi-Fi/BT services, Denial fingerprint profile)
+- `nixos/packages/cezanne-fp.nix` (TEE/Goodix/Gatekeeper fingerprint daemon and Denial optical presentation helper; see `docs/fingerprint-bringup.md`)
 - `nixosModules.denial-phone` (Denial phone systemd session service)
 - `nixosConfigurations.cezanne`, `packages.aarch64-linux.cezanne-kernel` and
   `packages.aarch64-linux.denial` (official Denial aarch64 release packaged

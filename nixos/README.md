@@ -50,6 +50,10 @@ Run from the repository root (`denial-cezanne/`):
   connectivity modules (`drivers/connectivity/`) and the `mkboot-mainline.sh`
   boot image are still built by `cezanne-linux-port/linux/packaging/linux-cezanne`.
   Porting those to NixOS package derivations is the next kernel-side step.
+- **Fingerprint**: device-facing Goodix TA/Gatekeeper/fprintd and Denial
+  presentation integration live in `packages/cezanne-fp.nix` and
+  `docs/fingerprint-bringup.md`; the kernel module and vendor blobs are local
+  test inputs for now.
 - **Firmware/calibration**: `cezanne.firmwarePackage` must be built locally
   from the phone's stock partitions (never commit vendor blobs); see
   `linux/firmware` in `cezanne-linux-port`.

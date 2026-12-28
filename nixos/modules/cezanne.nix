@@ -21,6 +21,28 @@ let
     pkgs.gnused
     pkgs.bluez
   ];
+
+  # Denial's optical fingerprint presentation profile for the cezanne panel.
+  # The profile must be a root-owned regular file (Denial rejects symlinks),
+  # so the activation script installs it instead of environment.etc.
+  fingerprintProfile = pkgs.writeText "cezanne-fingerprint.json" (builtins.toJSON {
+    sensor = "goodix-gf3658";
+    output = "DSI-1";
+    panel_name = "xiaomi,j10-38-08-0a";
+    panel_width = 1080;
+    panel_height = 2400;
+    x = 439;
+    y = 1732;
+    width = 202;
+    height = 202;
+    max_duration_ms = 3000;
+    settle_ms = 100;
+    illumination_backend = "panel_fd";
+    dim_layer = [
+      [ 0 255 ]
+      [ 2047 255 ]
+    ];
+  });
 in
 {
   options.cezanne = {
@@ -92,6 +114,13 @@ in
         builtins.readFile (base + "/etc/NetworkManager/conf.d/50-wifi-powersave.conf");
 
       environment.systemPackages = [ pkgs.kmod ];
+
+      system.activationScripts.cezanneFingerprint = {
+        deps = [ "etc" ];
+        text = ''
+          install -D -m 0644 -o root -g root ${fingerprintProfile} /etc/denial/fingerprint.json
+        '';
+      };
     }
 
     (lib.mkIf (cfg.kernel.enable && cfg.kernel.source != null) {
@@ -106,7 +135,15 @@ in
       systemd.services.cezanne-wifi = {
         description = "Wi-Fi bring-up (MediaTek CONNSYS, cezanne)";
         wantedBy = [ "multi-user.target" ];
-        after = [ "systemd-modules-load.service" ];
+        after = [
+          "systemd-modules-load.service"
+          "systemd-udev-trigger.service"
+        ];
+        before = [
+          "network-pre.target"
+          "NetworkManager.service"
+          "wpa_supplicant.service"
+        ];
         path = servicePath;
         serviceConfig = {
           Type = "oneshot";
