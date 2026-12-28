@@ -45,6 +45,7 @@ let
     wayland
     ddcutil
   ];
+  runtimeLibPath = lib.makeLibraryPath runtimeLibs;
   runtimePath = lib.makeBinPath [
     bash
     coreutils
@@ -80,6 +81,7 @@ stdenvNoCC.mkDerivation {
   ];
   autoPatchelfIgnoreMissingDeps = [ "ld-linux-aarch64.so.1" ];
   buildInputs = runtimeLibs ++ [ (lib.getLib stdenv.cc.cc) ];
+  appendRunpaths = [ runtimeLibPath ];
 
   dontConfigure = true;
   dontBuild = true;
@@ -97,6 +99,10 @@ stdenvNoCC.mkDerivation {
     runHook preInstall
     mkdir -p $out
     cp -a usr/. $out/
+    if [ -d etc ]; then
+      mkdir -p $out/etc
+      cp -a etc/. $out/etc/
+    fi
     runHook postInstall
   '';
 
@@ -112,7 +118,8 @@ stdenvNoCC.mkDerivation {
       wrapProgram "$out/bin/denial-session" --prefix PATH : ${runtimePath}
     fi
 
-    # Loaded with dlopen by deniald/Flutter; give them deterministic store paths.
+    # Loaded with dlopen by deniald/Flutter; autoPatchelf appends
+    # appendRunpaths (the runtime libs) after resolving NEEDED entries.
     for f in \
       "$out/bin/deniald" \
       "$out/bin/denial-portal" \
@@ -124,7 +131,6 @@ stdenvNoCC.mkDerivation {
       "$out/lib/denial/flutter/lib/libflutter_engine.so"; do
       if [ -f "$f" ] && [ ! -L "$f" ]; then
         patchelf --remove-needed ld-linux-aarch64.so.1 "$f" 2>/dev/null || true
-        patchelf --add-rpath ${lib.makeLibraryPath runtimeLibs} "$f"
       fi
     done
   '';
