@@ -26,6 +26,8 @@
   fontconfig,
   wayland,
   ddcutil,
+  python3Packages,
+  ...
 }:
 let
   runtimeLibs = [
@@ -55,6 +57,10 @@ let
     util-linux
     glib
   ];
+  # Ensure auto-patchelf's Python finds pyelftools even when /proc/self/exe
+  # points at a qemu-user wrapper instead of the wrapped environment.
+  autoPatchelfPythonPath =
+    lib.makeSearchPathOutput "lib" python3Packages.python.sitePackages [ python3Packages.pyelftools ];
 in
 stdenvNoCC.mkDerivation {
   pname = "denial";
@@ -107,6 +113,7 @@ stdenvNoCC.mkDerivation {
   '';
 
   postFixup = ''
+    export PYTHONPATH="${autoPatchelfPythonPath}''${PYTHONPATH:+:$PYTHONPATH}"
     patchShebangs $out/bin || true
     patchShebangs \
       $out/lib/denial/denial-protect-session \
