@@ -13,6 +13,8 @@ let
     (builtins.readFile (base + "/usr/local/bin/cezanne-wifi-up"));
   cezanneBtUp = pkgs.writeShellScriptBin "cezanne-bt-up"
     (builtins.readFile (base + "/usr/local/bin/cezanne-bt-up"));
+  cezanneModem = pkgs.callPackage ../packages/cezanne-modem.nix { };
+  modemmanagerCezanne = pkgs.callPackage ../packages/modemmanager-cezanne.nix { };
 
   servicePath = [
     pkgs.coreutils
@@ -21,6 +23,12 @@ let
     pkgs.gnused
     pkgs.bluez
   ];
+
+  modemStopScript = pkgs.writeShellScript "cezanne-modem-stop" ''
+    if [ "$(${pkgs.systemd}/bin/systemctl is-system-running 2>/dev/null || true)" = "stopping" ]; then
+      echo 0 > /sys/devices/platform/cezanne-ccci/boot || true
+    fi
+  '';
 
   # Denial's optical fingerprint presentation profile for the cezanne panel.
   # The profile must be a root-owned regular file (Denial rejects symlinks),
@@ -84,6 +92,12 @@ in
       default = true;
       description = "Enable MediaTek CONNSYS Bluetooth bring-up and BlueZ.";
     };
+
+    modem.enable = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "Enable cezanne modem userspace, NVRAM import and patched ModemManager.";
+    };
   };
 
   config = lib.mkIf cfg.enable (lib.mkMerge [
@@ -114,6 +128,22 @@ in
         builtins.readFile (base + "/etc/NetworkManager/conf.d/50-wifi-powersave.conf");
 
       environment.systemPackages = [ pkgs.kmod ];
+
+      systemd.services.cezanne-bootok = {
+        description = "Reset cezanne boot-slot shim failed-boot counter";
+        wantedBy = [ "multi-user.target" ];
+        after = [ "systemd-modules-load.service" ];
+        path = [ pkgs.kmod pkgs.coreutils ];
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          TimeoutStartSec = "10s";
+          ExecStart = "${pkgs.writeShellScript "cezanne-bootok" ''
+            modprobe cezanne-bootsel 2>/dev/null || true
+            echo 1 > /sys/module/cezanne_bootsel/parameters/boot_ok 2>/dev/null || true
+          ''}";
+        };
+      };
 
       system.activationScripts.cezanneFingerprint = {
         deps = [ "etc" ];
@@ -174,6 +204,75 @@ in
           RemainAfterExit = true;
           TimeoutStartSec = "30s";
           ExecStart = "${cezanneBtUp}/bin/cezanne-bt-up";
+        };
+      };
+    })
+
+    (lib.mkIf cfg.modem.enable {
+      networking.modemmanager.enable = true;
+      networking.modemmanager.package = modemmanagerCezanne;
+      services.udev.packages = [ cezanneModem ];
+
+      systemd.services.ModemManager = {
+        wantedBy = [ "multi-user.target" ];
+        wants = [ "cezanne-modem.service" ];
+        after = [ "cezanne-modem.service" ];
+      };
+
+      systemd.services.cezanne-modem-nvram = {
+        description = "Import modem NVRAM from stock partitions (cezanne)";
+        wantedBy = [ "multi-user.target" ];
+        before = [ "cezanne-modem.service" ];
+        after = [
+          "local-fs.target"
+          "systemd-udev-trigger.service"
+        ];
+        path = [
+          pkgs.coreutils
+          pkgs.util-linux
+          pkgs.e2fsprogs
+        ];
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          TimeoutStartSec = "60s";
+          ExecStart = "${cezanneModem}/bin/cezanne-modem-nvram-import";
+          StateDirectory = "cezanne-modem";
+          StateDirectoryMode = "0700";
+        };
+      };
+
+      systemd.services.cezanne-modem = {
+        description = "Modem services (cezanne: NVRAM file service, RPC, MD boot)";
+        wantedBy = [ "multi-user.target" ];
+        requires = [ "cezanne-modem-nvram.service" ];
+        after = [
+          "cezanne-modem-nvram.service"
+          "systemd-modules-load.service"
+          "systemd-udev-trigger.service"
+        ];
+        before = [ "ModemManager.service" ];
+        path = [
+          pkgs.kmod
+          pkgs.coreutils
+          pkgs.systemd
+        ];
+        serviceConfig = {
+          Type = "simple";
+          ExecStartPre = "${pkgs.kmod}/bin/modprobe cezanne_ccci";
+          ExecStart = "${cezanneModem}/bin/cezanne-modemd";
+          ExecStopPost = "${modemStopScript}";
+          Restart = "on-failure";
+          RestartSec = "5s";
+          RestartPreventExitStatus = 3;
+          StateDirectory = "cezanne-modem";
+          StateDirectoryMode = "0700";
+          RuntimeDirectory = "cezanne-modem";
+          RuntimeDirectoryPreserve = "yes";
+          ProtectHome = "yes";
+          PrivateTmp = "yes";
+          NoNewPrivileges = "yes";
+          TimeoutStartSec = "30s";
         };
       };
     })

@@ -6,7 +6,7 @@
 set -eu
 ROOT=${1:-/var/lib/cezanne-modem}
 PART=/dev/disk/by-partlabel
-[ -e "$ROOT/mnt/vendor/nvdata/md" ] && { echo "$ROOT already has NVRAM"; exit 1; }
+[ -e "$ROOT/mnt/vendor/nvdata/md" ] && { echo "$ROOT already has NVRAM"; exit 0; }
 TMP=$(mktemp -d)
 trap 'umount "$TMP/m" 2>/dev/null || true; rm -rf "${TMP:?}"' EXIT
 mkdir -p "$TMP/m"

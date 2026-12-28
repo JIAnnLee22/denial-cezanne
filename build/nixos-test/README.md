@@ -22,6 +22,7 @@ python3 build/nixos-test/build-rootfs.py
 bash build/nixos-test/userns.sh bash build/nixos-test/run-activation.sh
 python3 build/nixos-test/pack-rootfs.py
 bash build/nixos-test/build-push-image.sh
+bash build/nixos-test/build-boot-image.sh  # boot-slot image with MIUI fallback
 bash build/nixos-test/run.sh start   # or push-rootfs.sh from recovery
 ```
 
