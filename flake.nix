@@ -41,8 +41,11 @@
         ];
       };
 
-      packages.${system}.cezanne-kernel =
-        pkgs.callPackage ./nixos/packages/cezanne-kernel.nix
-          { kernelSource = cezanne-linux-port; };
+      packages.${system} = {
+        cezanne-kernel = pkgs.callPackage ./nixos/packages/cezanne-kernel.nix {
+          kernelSource = cezanne-linux-port;
+        };
+        denial = pkgs.callPackage ./nixos/packages/denial-aarch64.nix { };
+      };
     };
 }

@@ -26,11 +26,13 @@ Kernel and boot-chain code lives in the separate repository
 `flake.nix` + `nixos/` contain the starting NixOS integration scaffold:
 - `nixosModules.cezanne` (cezanne hardware, custom kernel from `cezanne-linux-port`, Wi-Fi/BT services)
 - `nixosModules.denial-phone` (Denial phone systemd session service)
-- `nixosConfigurations.cezanne` and `packages.aarch64-linux.cezanne-kernel`
+- `nixosConfigurations.cezanne`, `packages.aarch64-linux.cezanne-kernel` and
+  `packages.aarch64-linux.denial` (official Denial aarch64 release packaged
+  for NixOS; used by default by `denial-phone` on aarch64)
 
-See `nixos/README.md` for current limitations (upstream Denial Nix package is
-x86_64-only; provide an aarch64 package to enable the graphical session) and
-build notes.
+See `nixos/README.md` for current limitations (upstream Denial's source flake is
+still x86_64-only; we currently consume the official aarch64 Arch Linux ARM
+release) and build notes.
 
 Stock firmware/calibration backups, build caches, logs and artifacts are ignored
 and remain local only.

@@ -13,13 +13,18 @@ in
 
     package = lib.mkOption {
       type = lib.types.nullOr lib.types.package;
-      default = null;
+      default = if pkgs.stdenv.hostPlatform.isAarch64 then
+        pkgs.callPackage ../packages/denial-aarch64.nix { }
+      else
+        null;
+      defaultText = lib.literalExpression "pkgs.callPackage ./packages/denial-aarch64.nix { } (aarch64-linux)";
       example = lib.literalExpression "pkgs.denial";
       description = ''
         Denial package providing bin/denial-session and the Flutter bundle.
-        Upstream Denial's Nix flake currently supports x86_64-linux only; for
-        aarch64 cezanne supply an aarch64 Denial package (or a patched Denial
-        flake) here.
+        On aarch64-linux this defaults to the official Denial aarch64 release
+        packaged by nixos/packages/denial-aarch64.nix; on other platforms set
+        an appropriate Denial package (upstream Denial's flake currently
+        supports x86_64-linux only).
       '';
     };
 
@@ -107,9 +112,42 @@ in
 
       security.polkit.enable = lib.mkDefault true;
       security.rtkit.enable = lib.mkDefault true;
+      hardware.graphics.enable = lib.mkDefault true;
       programs.xwayland.enable = lib.mkDefault true;
       fonts.packages = lib.mkDefault [ pkgs.source-han-sans ];
+      xdg.portal.enable = lib.mkDefault true;
     }
+
+    (lib.mkIf (cfg.package != null) {
+      services.dbus.packages = [ cfg.package ];
+      systemd.packages = [ cfg.package ];
+      environment.systemPackages = [ cfg.package ];
+      xdg.portal.extraPortals = [
+        cfg.package
+        pkgs.xdg-desktop-portal-gtk
+      ];
+      xdg.portal.config.denial = {
+        default = [ "gtk" ];
+        "org.freedesktop.impl.portal.Settings" = [
+          "denial"
+          "gtk"
+        ];
+        "org.freedesktop.impl.portal.Access" = [
+          "denial"
+          "gtk"
+        ];
+        "org.freedesktop.impl.portal.AppChooser" = [
+          "denial"
+          "gtk"
+        ];
+        "org.freedesktop.impl.portal.FileChooser" = [
+          "denial"
+          "gtk"
+        ];
+        "org.freedesktop.impl.portal.RemoteDesktop" = "denial";
+        "org.freedesktop.impl.portal.Inhibit" = "denial";
+      };
+    })
 
     (lib.mkIf cfg.createUser {
       users.groups.${cfg.group} = {
@@ -137,6 +175,13 @@ in
           "dbus.service"
           "systemd-udev-trigger.service"
           "getty@tty1.service"
+        ];
+        path = [
+          pkgs.systemd
+          pkgs.xwayland
+          pkgs.polkit
+          pkgs.coreutils
+          pkgs.util-linux
         ];
         serviceConfig = {
           Type = "simple";

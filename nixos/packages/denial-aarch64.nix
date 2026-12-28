@@ -1,0 +1,139 @@
+{
+  lib,
+  stdenvNoCC,
+  stdenv,
+  fetchurl,
+  autoPatchelfHook,
+  patchelf,
+  makeWrapper,
+  zstd,
+  bash,
+  coreutils,
+  systemd,
+  xwayland,
+  polkit,
+  util-linux,
+  glib,
+  libdrm,
+  libglvnd,
+  vulkan-loader,
+  libgbm,
+  libinput,
+  seatd,
+  libxkbcommon,
+  pam,
+  libpulseaudio,
+  fontconfig,
+  wayland,
+  ddcutil,
+}:
+let
+  runtimeLibs = [
+    libdrm
+    libglvnd
+    vulkan-loader
+    libgbm
+    libinput
+    seatd
+    libxkbcommon
+    pam
+    libpulseaudio
+    fontconfig
+    polkit
+    glib
+    systemd
+    wayland
+    ddcutil
+  ];
+  runtimePath = lib.makeBinPath [
+    bash
+    coreutils
+    systemd
+    xwayland
+    polkit
+    util-linux
+    glib
+  ];
+in
+stdenvNoCC.mkDerivation {
+  pname = "denial";
+  version = "0.7.10";
+
+  # Official Denial aarch64 release packages. Upstream Denial's Nix flake is
+  # currently x86_64-linux only; these are the same signed Arch Linux ARM
+  # packages used by the cezanne Arch rootfs. Replace this with a source
+  # derivation when Denial's flake gains aarch64 support.
+  src = fetchurl {
+    url = "https://packages.denialwm.org/arch/aarch64/denial-0.7.10-1-aarch64.pkg.tar.zst";
+    hash = "sha256-UKr5/Li1bxlgqM8nmKcSajnUKD3o4APcEeI2Wnm1RdE=";
+  };
+  engine = fetchurl {
+    url = "https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1%3A0.7.10-1-aarch64.pkg.tar.zst";
+    hash = "sha256-kIdzztm69R+1VdXxvNiUWIyZ3p+h8fZBWlDNaTGtBf8=";
+  };
+
+  nativeBuildInputs = [
+    autoPatchelfHook
+    patchelf
+    makeWrapper
+    zstd
+  ];
+  autoPatchelfIgnoreMissingDeps = [ "ld-linux-aarch64.so.1" ];
+  buildInputs = runtimeLibs ++ [ (lib.getLib stdenv.cc.cc) ];
+
+  dontConfigure = true;
+  dontBuild = true;
+
+  unpackPhase = ''
+    runHook preUnpack
+    mkdir unpacked
+    ${zstd}/bin/zstd -dc "$src" | tar -xf - -C unpacked
+    ${zstd}/bin/zstd -dc "$engine" | tar -xf - -C unpacked
+    runHook postUnpack
+  '';
+  sourceRoot = "unpacked";
+
+  installPhase = ''
+    runHook preInstall
+    mkdir -p $out
+    cp -a usr/. $out/
+    runHook postInstall
+  '';
+
+  postFixup = ''
+    patchShebangs $out/bin || true
+    patchShebangs \
+      $out/lib/denial/denial-protect-session \
+      $out/lib/elogind \
+      $out/lib/systemd || true
+
+    # The launcher resolves tools such as systemctl/Xwayland through PATH.
+    if [ -f "$out/bin/denial-session" ] && [ ! -L "$out/bin/denial-session" ]; then
+      wrapProgram "$out/bin/denial-session" --prefix PATH : ${runtimePath}
+    fi
+
+    # Loaded with dlopen by deniald/Flutter; give them deterministic store paths.
+    for f in \
+      "$out/bin/deniald" \
+      "$out/bin/denial-portal" \
+      "$out/bin/denialctl" \
+      "$out/bin/denial-polkit-agent" \
+      "$out/bin/denial-settings" \
+      "$out/lib/denial-apps/settings" \
+      "$out/lib/denial-apps/polkit" \
+      "$out/lib/denial/flutter/lib/libflutter_engine.so"; do
+      if [ -f "$f" ] && [ ! -L "$f" ]; then
+        patchelf --remove-needed ld-linux-aarch64.so.1 "$f" 2>/dev/null || true
+        patchelf --add-rpath ${lib.makeLibraryPath runtimeLibs} "$f"
+      fi
+    done
+  '';
+
+  meta = {
+    description = "Denial aarch64 runtime (official Arch Linux ARM release packages)";
+    homepage = "https://github.com/denialwm/denial";
+    license = lib.licenses.gpl3Plus;
+    mainProgram = "denial-session";
+    platforms = [ "aarch64-linux" ];
+  };
+}

@@ -32,9 +32,19 @@ Run from the repository root (`denial-cezanne/`):
 
 - **Denial package for aarch64**: upstream `denialwm/denial`'s Nix flake is
   currently `x86_64-linux` only (`dart_shell` / Flutter engine lock).
-  `services.denial-phone.package` is therefore left `null` with a warning in
-  the example configuration; supply an aarch64 Denial package (a patched
-  Denial flake or cross-built package) to enable the systemd session.
+  `nixos/packages/denial-aarch64.nix` therefore packages the official Denial
+  `0.7.10-1` aarch64 Arch Linux ARM release (`denial` +
+  `denial-flutter-engine`, fetched pinned from `packages.denialwm.org`), patches
+  ELF paths/RPATH for NixOS and wraps `denial-session` with NixOS runtime tools.
+  `services.denial-phone.package` defaults to it on `aarch64-linux`, so the
+  example configuration now enables the Denial systemd session.
+- **Denial source flake**: replace the prebuilt Arch package with a source
+  derivation once upstream Denial's flake supports `aarch64-linux` (its
+  `dart_shell` target platform and Flutter engine lock still need aarch64
+  support).
+- **Portal/Xwayland**: the NixOS module enables Xwayland, Polkit, RTKit,
+  `hardware.graphics`, D-Bus/systemd user units from the Denial package and a
+  basic `xdg-desktop-portal` mapping.
 - **Kernel build**: `cezanne-kernel.nix` currently wires the in-tree patches
   and config. The out-of-tree drivers (`linux/drivers/`), MediaTek vendor
   connectivity modules (`drivers/connectivity/`) and the `mkboot-mainline.sh`
