@@ -70,6 +70,19 @@ in
       description = "Optional SSH public keys for the session user (debugging).";
     };
 
+    apps = lib.mkOption {
+      type = lib.types.listOf lib.types.package;
+      default = if pkgs.stdenv.hostPlatform.isAarch64 then [
+        (pkgs.callPackage ../packages/denial-apps.nix { })
+      ] else [ ];
+      defaultText = lib.literalExpression
+        "[ (pkgs.callPackage ../packages/denial-apps.nix { }) ] on aarch64-linux, [] otherwise";
+      description = ''
+        Denial companion app packages (desktop entries, icons, user units and
+        D-Bus services) installed alongside the phone session.
+      '';
+    };
+
     drmDevice = lib.mkOption {
       type = lib.types.str;
       default = "/dev/dri/card0";
@@ -119,9 +132,9 @@ in
     }
 
     (lib.mkIf (cfg.package != null) {
-      services.dbus.packages = [ cfg.package ];
-      systemd.packages = [ cfg.package ];
-      environment.systemPackages = [ cfg.package ];
+      services.dbus.packages = [ cfg.package ] ++ cfg.apps;
+      systemd.packages = [ cfg.package ] ++ cfg.apps;
+      environment.systemPackages = [ cfg.package ] ++ cfg.apps;
       xdg.portal.extraPortals = [
         cfg.package
         pkgs.xdg-desktop-portal-gtk
@@ -207,6 +220,7 @@ in
             "TERMINAL=kitty"
             "LIBSEAT_BACKEND=logind"
             "DENIAL_SHELL_PROFILE=${cfg.shellProfile}"
+            "XDG_DATA_DIRS=/run/current-system/sw/share:/run/opengl-driver/share"
             "DENIAL_CPU_PLACEMENT=1"
             "DENIAL_UI_CPU_MIN=1024"
             "DENIAL_RENDER_AHEAD=1"

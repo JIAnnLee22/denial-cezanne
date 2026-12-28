@@ -48,6 +48,7 @@
         cezanne-modem = pkgs.callPackage ./nixos/packages/cezanne-modem.nix { };
         modemmanager-cezanne = pkgs.callPackage ./nixos/packages/modemmanager-cezanne.nix { };
         denial = pkgs.callPackage ./nixos/packages/denial-aarch64.nix { };
+        denial-apps = pkgs.callPackage ./nixos/packages/denial-apps.nix { };
       };
     };
 }
