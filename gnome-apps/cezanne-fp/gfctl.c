@@ -13,8 +13,8 @@
  *
  *   gfctl            sensor + algo init (MIUI's order)
  *   gfctl auth [S]   init, then one authentication: waits up to S seconds
- *                    for a touch on the spot (the spot must be lit: panel
- *                    hbm = 2 + tools/fod-light.py), captures and matches
+ *                    for a touch on the spot, captures and matches
+ *   gfctl enroll [S] init, Gatekeeper HAT + Goodix enrollment loop
  */
 #include <errno.h>
 #include <fcntl.h>
@@ -106,6 +106,14 @@ static int stepp(const char *name, uint32_t cmd, uint32_t sub, uint8_t *p, uint3
 static void put32(uint8_t *p, uint32_t v)
 {
 	memcpy(p, &v, 4);
+}
+
+static uint32_t get32(const uint8_t *p)
+{
+	uint32_t v;
+
+	memcpy(&v, p, 4);
+	return v;
 }
 
 static int step(const char *name, uint32_t cmd, uint32_t sub, uint32_t len)
@@ -331,6 +339,134 @@ static int auth(int seconds)
 	return ret ? 1 : 0;
 }
 
+#include "gatekeeper.h"
+
+static void dump_hex(const char *tag, const uint8_t *p, unsigned int n)
+{
+	unsigned int i;
+
+	printf("%s (%u):", tag, n);
+	for (i = 0; i < n; i++)
+		printf("%s%02x", i % 16 ? " " : "\n  ", p[i]);
+	printf("\n");
+}
+
+static void put_le16(uint8_t *p, unsigned v)
+{
+	p[0] = v; p[1] = v >> 8;
+}
+
+static int enroll_new(int seconds)
+{
+	uint8_t p[0x400];
+	static const uint8_t pw[] = "cezanne-fp-unlock";
+	uint8_t handle[256], hat[256];
+	uint32_t hlen = 0, hatlen = 0, sid = 0, rem = 0, done = 0;
+	int rr = 0, x, y, touch_no = 0, tries = 0, ret;
+	unsigned ver = 0;
+	uint64_t ch;
+
+	quiet = 1;
+	if (gk_tee_version(&ver) < 0 ||
+	    gk_enroll(1000, pw, sizeof(pw) - 1, handle, &hlen) < 0) {
+		printf("gatekeeper enroll failed\n");
+		return 1;
+	}
+	memset(p, 0, sizeof(p));
+	ret = gf_cmd(1000, 2, p, 0x28);
+	if (ret) {
+		printf("preEnroll -> %d\n", ret);
+		return 1;
+	}
+	memcpy(&ch, p + 0x20, 8);
+	if (gk_verify(1000, ch, handle, hlen, pw, sizeof(pw) - 1, hat, &hatlen, &rr) < 0 ||
+	    hatlen != 69) {
+		printf("gatekeeper verify failed\n");
+		return 1;
+	}
+	memset(p, 0, sizeof(p));
+	memcpy(p + 0x21, hat, 69);
+	ret = gf_cmd(1000, 3, p, 0x6c);
+	printf("enrollStart -> %d\n", ret);
+	if (ret || seconds <= 0)
+		return ret ? 1 : 0;
+	{
+		char hbm_old[2] = { hbm_set("2"), 0 };
+
+		while (tries++ < 40) {
+			memset(p, 0, sizeof(p));
+			put32(p + 0x20, 1);
+			gf_cmd(1000, 11, p, 0x24);
+			if (wait_touch(seconds * 1000, &x, &y)) {
+				printf("no more touch (tries=%d)\n", tries);
+				break;
+			}
+			touch_no++;
+			usleep(200000);
+			memset(p, 0, sizeof(p));
+			gf_cmd(1001, 20, p, 0x30);
+			memset(p, 0, sizeof(p));
+			gf_cmd(1002, 9, p, 0x20);
+			memset(p, 0, sizeof(p));
+			put32(p + 0x20, 1);
+			put32(p + 0x28, 1);
+			put32(p + 0x3c, 1);
+			put32(p + 0x44, touch_no);
+			gf_cmd(1002, 3, p, 0x48);
+			memset(p, 0, sizeof(p));
+			put32(p + 0x20, 1);
+			put32(p + 0x2c, x);
+			put32(p + 0x30, y);
+			put32(p + 0x34, FOD_X);
+			put32(p + 0x38, FOD_Y);
+			put32(p + 0x3c, 0x43844000);
+			put32(p + 0x40, FOD_R);
+			gf_cmd(1002, 101, p, 0x50);
+			memset(p, 0, sizeof(p));
+			put32(p + 0x28, 30);
+			put32(p + 0x30, 1);
+			put32(p + 0x38, 1);
+			ret = gf_cmd(1001, 1, p, 0xb0);
+			if (get32(p + 0x20))
+				sid = get32(p + 0x20);
+			rem = get32(p + 0x28);
+			done = get32(p + 0x88);
+			printf("touch %d at %d,%d: ret=%d sid=%08x rem=%u done=%u\n",
+			       touch_no, x, y, ret, sid, rem, done);
+			fflush(stdout);
+			if (!ret && done) {
+				memset(p, 0, sizeof(p)); put32(p + 0x20, sid);
+				gf_cmd(1001, 22, p, 0x28);
+				memset(p, 0, sizeof(p)); put32(p + 0x20, sid);
+				gf_cmd(1000, 9, p, 0x24);
+				memset(p, 0, sizeof(p)); gf_cmd(1001, 4, p, 0x378);
+				memset(p, 0, sizeof(p)); gf_cmd(1002, 8, p, 0x1c);
+				memset(p, 0, sizeof(p)); put32(p + 0x20, sid);
+				put_le16(p + 0x24, 20); put_le16(p + 0x26, 0);
+				gf_cmd(1001, 27, p, 0x28);
+				memset(p, 0, sizeof(p));
+				gf_cmd(1000, 5, p, 0x28);
+				printf("ENROLL COMPLETE touch_no=%d fid=%08x\n", touch_no, sid);
+				break;
+			}
+			if (!ret) {
+				memset(p, 0, sizeof(p)); gf_cmd(1001, 4, p, 0x378);
+				memset(p, 0, sizeof(p)); gf_cmd(1002, 8, p, 0x1c);
+				memset(p, 0, sizeof(p)); put32(p + 0x20, sid);
+				put32(p + 0x24, 0x14u | ((rem / 2) << 16));
+				gf_cmd(1001, 27, p, 0x28);
+			} else {
+				memset(p, 0, sizeof(p)); gf_cmd(1002, 8, p, 0x1c);
+				memset(p, 0, sizeof(p)); put32(p + 0x20, sid);
+				put32(p + 0x24, 0x14u | (rem << 16));
+				gf_cmd(1001, 27, p, 0x28);
+			}
+		}
+		hbm_set(hbm_old);
+	}
+	return 0;
+}
+
 int main(int argc, char **argv)
 {
 	iobuf = calloc(1, GF_BUF_LEN);
@@ -344,6 +480,59 @@ int main(int argc, char **argv)
 		quiet = 1;
 		init_ta();
 		return auth(argc > 2 ? atoi(argv[2]) : 30);
+	}
+	if (argc > 1 && !strcmp(argv[1], "enroll")) {
+		init_ta();
+		return enroll_new(argc > 2 ? atoi(argv[2]) : 20);
+	}
+	if (argc > 1 && !strcmp(argv[1], "enroll-start")) {
+		init_ta();
+		return enroll_new(0);
+	}
+	if (argc > 1 && !strcmp(argv[1], "gk-open")) {
+		uint32_t ret = 0xdead, origin = 0xdead, sess = 0;
+		int rc = gk_open_uuid_hex(argc > 2 ? argv[2] : "", &ret, &origin, &sess);
+		printf("open rc=%d ret=0x%x origin=0x%x session=%u\n", rc, ret, origin, sess);
+		return 0;
+	}
+	if (argc > 1 && !strcmp(argv[1], "gk-test")) {
+		unsigned ver = 0;
+		uint8_t pw[] = "fp-pass";
+		uint8_t handle[256], hat[256];
+		uint32_t hlen = 0, hatlen = 0;
+		int rr = 0, rc;
+		uint8_t p[0x400];
+		uint64_t ch_le;
+		unsigned uid = argc > 2 ? (unsigned)atoi(argv[2]) : 1000;
+
+		quiet = 1;
+		init_ta();
+		printf("TEE version rc=%d ver=%u\n", gk_tee_version(&ver), ver);
+		rc = gk_enroll(uid, pw, (uint32_t)strlen((char *)pw), handle, &hlen);
+		printf("Gatekeeper enroll uid=%u rc=%d len=%u\n", uid, rc, hlen);
+		if (rc) return 1;
+		dump_hex("handle", handle, hlen > 80 ? 80 : hlen);
+
+		/* Goodix preEnroll challenge */
+		memset(p, 0, sizeof(p));
+		rc = gf_cmd(1000, 2, p, 0x28);
+		printf("Goodix preEnroll rc=%d challenge=%02x%02x%02x%02x%02x%02x%02x%02x\n",
+		       rc, p[0x20], p[0x21], p[0x22], p[0x23], p[0x24], p[0x25], p[0x26], p[0x27]);
+		if (rc) return 1;
+		memcpy(&ch_le, p + 0x20, 8);
+
+		/* Gatekeeper verify (challenge little-endian value) */
+		rc = gk_verify(uid, ch_le, handle, hlen, pw, (uint32_t)strlen((char *)pw), hat, &hatlen, &rr);
+		printf("Gatekeeper verify(le) rc=%d len=%u reenroll=%d\n", rc, hatlen, rr);
+		if (!rc) {
+			dump_hex("hat", hat, hatlen > 96 ? 96 : hatlen);
+
+			memset(p, 0, sizeof(p));
+			if (hatlen == 69) memcpy(p + 0x21, hat, 69);
+			rc = gf_cmd(1000, 3, p, 0x6c);
+			printf("Goodix enrollStart with Gatekeeper HAT -> %d\n", rc);
+		}
+		return 0;
 	}
 	init_ta();
 	return 0;

@@ -73,6 +73,9 @@ static const char *const tas[] = {
 	"08030000000000000000000000000000", "85f630e0f0964c5fa2cc268ce04e3da3",
 	"98fb95bcb4bf42d26473eae48690d7ea", "7b66512021214487ba710a51d7ea78fe",
 	"09010000000000000000000000000000",
+	/* Gatekeeper (c188...) and Keymaster (c09c...): needed to obtain a
+	 * hardware auth token for Goodix enrollment. */
+	"c1882f2d885e4e13a8c8e2622461b2fa", "c09c9c5daa504b78b0e46eda61556c3a",
 };
 static const char default_driver[] = "93feffccd8ca11e796c7c7a21acb4932";
 

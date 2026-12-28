@@ -8,37 +8,43 @@
  * serves its files and RPMB). Own code: the TA command sequences come from
  * traces of MIUI's HAL (mainline/fingerprint/ref, NOTES "Fingerprint").
  *
- * Verify: the spot shows a fingerprint icon (org.cezanne.Fod State 1 on the
- * system bus, drawn by the cezanne-fod Shell extension); a touch on it
- * (touchscreen evdev) switches to 2: the extension dims the screen, lights
- * the sensor disc and puts the panel in FOD HBM, which is the "UI ready" we
- * wait for (panel hbm = 2); then capture and match as MIUI's HAL does.
+ * Verify / enroll: a touch on the spot (touchscreen evdev) asks the
+ * fod-present helper to open Denial's optical presentation session: Denial
+ * dims the screen, shows the white sensor circle and controls local panel
+ * illumination through /dev/fp_illumination; the TA captures only after
+ * Denial reports the frame ready. Enrollment gets a fresh 69-byte HAT from
+ * the Gatekeeper TA (gk_enroll + gk_verify over the Goodix preEnroll
+ * challenge) and follows the MIUI enroll sequence.
  *
- * The fingers enrolled under MIUI live in the TA's storage; their ids get
- * fprintd finger names in /var/lib/cezanne-fpd/prints.json. Enrollment and
- * deleting prints are not implemented yet.
+ * Finger ids are mapped to fprintd finger names per user in
+ * /var/lib/cezanne-fpd/prints.json. Deleting prints is not implemented yet.
  */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <malloc.h>
 #include <poll.h>
 #include <pwd.h>
+#include <signal.h>
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/types.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
 #include <gio/gio.h>
 #include <json-glib/json-glib.h>
 
+#include "gatekeeper.h"
+
 #define TEE_DEV		"/dev/teei_fp"
 #define FP_DEV		"/dev/goodix_fp"
-#define HBM		"/sys/bus/mipi-dsi/devices/1400e000.dsi.0/hbm"
 
 #define CMD_FP_CMD		0x5402		/* _IO('T', 2) */
 #define GF_IOC_INIT		0x80016700	/* _IOR('g', 0, u8) */
@@ -202,7 +208,6 @@ static gboolean ta_cmd(uint32_t mod, uint32_t sub, size_t length, const struct f
 		       int nf, int32_t *code, GError **err)
 {
 	unsigned char *p = g_malloc0(length);
-	int32_t status;
 	int i;
 
 	put_u32(p + 4, mod);
@@ -214,8 +219,8 @@ static gboolean ta_cmd(uint32_t mod, uint32_t sub, size_t length, const struct f
 		return FALSE;
 	}
 	g_free(p);
-	status = (int32_t)get_u32(ta.buf);
-	*code = status ? status : (int32_t)get_u32(ta.buf + 16 + 12);
+	*code = (int32_t)get_u32(ta.buf) ? (int32_t)get_u32(ta.buf) :
+		(int32_t)get_u32(ta.buf + 16 + 12);
 	return TRUE;
 }
 
@@ -375,6 +380,134 @@ static gboolean ta_verify_end(GError **err)
 	return TA(1000, 11, 0x24, &code, err, { 0x1c, 1 });
 }
 
+/* ---- enrollment: Goodix TA + Gatekeeper HAT ---------------------------- */
+
+static int32_t ta_reply_code(void)
+{
+	uint32_t status = get_u32(ta.buf);
+
+	return (int32_t)(status ? status : get_u32(ta.buf + 16 + 12));
+}
+
+static gboolean ta_pre_enroll(uint8_t challenge[8], GError **err)
+{
+	int32_t code;
+
+	if (!TA(1000, 2, 0x28, &code, err))
+		return FALSE;
+	if (code)
+		return os_error(err, "preEnroll: %d", code);
+	memcpy(challenge, ta_reply() + 0x20, 8);
+	return TRUE;
+}
+
+static gboolean ta_enroll_start(const uint8_t hat[69], GError **err)
+{
+	unsigned char p[0x6c] = { 0 };
+	int32_t code;
+
+	put_u32(p + 4, 1000);
+	put_u32(p + 8, 3);
+	memcpy(p + 0x21, hat, 69);
+	if (!ta_raw(p, sizeof(p), err))
+		return FALSE;
+	code = ta_reply_code();
+	if (code)
+		return os_error(err, "enrollStart: %d", code);
+	return TRUE;
+}
+
+static gboolean ta_make_hat(uint8_t hat[69], GError **err)
+{
+	static const uint8_t pw[] = "cezanne-fp-unlock";
+	uint8_t challenge[8], handle[256];
+	uint32_t hlen = 0, hatlen = 0;
+	unsigned ver = 0;
+	int reenroll = 0;
+	uint64_t ch;
+
+	if (gk_tee_version(&ver) < 0 ||
+	    gk_enroll(1000, pw, sizeof(pw) - 1, handle, &hlen) < 0)
+		return os_error(err, "Gatekeeper enroll failed");
+	if (!ta_pre_enroll(challenge, err))
+		return FALSE;
+	memcpy(&ch, challenge, 8);
+	if (gk_verify(1000, ch, handle, hlen, pw, sizeof(pw) - 1, hat, &hatlen, &reenroll) < 0 ||
+	    hatlen != 69)
+		return os_error(err, "Gatekeeper verify failed");
+	return TRUE;
+}
+
+static gboolean ta_enroll_image(int x, int y, int touch_no, uint32_t *sid,
+				uint32_t *remaining, gboolean *done, int32_t *result,
+				GError **err)
+{
+	int32_t code;
+	uint32_t id, rem;
+
+	if (!TA(1001, 20, 0x30, &code, err) ||
+	    !TA(1002, 9, 0x20, &code, err) ||
+	    !TA(1002, 3, 0x48, &code, err, { 0x20, 1 }, { 0x28, 1 }, { 0x3c, 1 },
+		{ 0x44, (uint32_t)touch_no }) ||
+	    !TA(1002, 101, 0x50, &code, err, { 0x20, 1 }, { 0x2c, (uint32_t)x },
+		{ 0x30, (uint32_t)y }, { 0x34, FOD_X }, { 0x38, FOD_Y },
+		{ 0x3c, 0x43844000 }, { 0x40, FOD_R }) ||
+	    !TA(1001, 1, 0xb0, result, err, { 0x28, 30 }, { 0x30, 1 }, { 0x38, 1 }))
+		return FALSE;
+	id = get_u32(ta_reply() + 0x20);
+	if (id)
+		*sid = id;
+	rem = get_u32(ta_reply() + 0x28);
+	if (remaining)
+		*remaining = rem;
+	if (done)
+		*done = get_u32(ta_reply() + 0x88) != 0;
+	return TRUE;
+}
+
+static gboolean ta_enroll_stage(uint32_t sid, uint32_t next_rem, GError **err)
+{
+	int32_t code;
+
+	return TA(1001, 4, 0x378, &code, err) &&
+	       TA(1002, 8, 0x1c, &code, err) &&
+	       TA(1001, 27, 0x28, &code, err, { 0x20, sid },
+		  { 0x24, 0x14u | (next_rem << 16) });
+}
+
+static gboolean ta_enroll_retry(uint32_t sid, uint32_t rem, GError **err)
+{
+	int32_t code;
+
+	return TA(1002, 8, 0x1c, &code, err) &&
+	       TA(1001, 27, 0x28, &code, err, { 0x20, sid },
+		  { 0x24, 0x14u | (rem << 16) });
+}
+
+static gboolean ta_enroll_finish(uint32_t sid, GError **err)
+{
+	int32_t code;
+
+	return TA(1001, 22, 0x28, &code, err, { 0x20, sid }) &&
+	       TA(1000, 9, 0x24, &code, err, { 0x20, sid }) &&
+	       TA(1001, 4, 0x378, &code, err) &&
+	       TA(1002, 8, 0x1c, &code, err) &&
+	       TA(1001, 27, 0x28, &code, err, { 0x20, sid }, { 0x24, 0x14 }) &&
+	       TA(1000, 5, 0x28, &code, err);
+}
+
+static gboolean ta_enroll_abort(uint32_t sid, uint32_t rem, GError **err)
+{
+	int32_t code;
+
+	if (!TA(1002, 8, 0x1c, &code, err))
+		return FALSE;
+	if (sid && !TA(1001, 27, 0x28, &code, err, { 0x20, sid },
+		       { 0x24, 0x14u | (rem << 16) }))
+		return FALSE;
+	return TA(1000, 5, 0x28, &code, err);
+}
+
 /* ---- the touchscreen --------------------------------------------------- */
 
 static char *touch_path;	/* finger down on the spot (shared, read only) */
@@ -461,15 +594,6 @@ static gboolean touch_wait_down(volatile gint *stop, int *xo, int *yo, GError **
 	}
 	close(fd);
 	return FALSE;
-}
-
-static char *hbm(void)
-{
-	char *s;
-
-	if (!g_file_get_contents(HBM, &s, NULL, NULL))
-		return g_strdup("");
-	return g_strstrip(s);
 }
 
 /* ---- prints: fprintd finger names <-> TA finger ids, per user ---------- */
@@ -674,6 +798,19 @@ static void prints_load(GArray *ta_ids)
 	g_list_free(ul);
 }
 
+static void prints_set(const char *user, const char *finger, uint32_t id)
+{
+	JsonObject *f;
+
+	if (!users)
+		users = json_object_new();
+	if (!json_object_has_member(users, user))
+		json_object_set_object_member(users, user, json_object_new());
+	f = json_object_get_object_member(users, user);
+	json_object_set_int_member(f, finger, id);
+	prints_save();
+}
+
 /* the user's finger names, sorted (empty: none) */
 static GPtrArray *fingers_of(const char *user)
 {
@@ -703,6 +840,9 @@ static struct {
 	char *claim_sender, *claim_user;
 	guint claim_watch;
 	gint *stop;		/* the running verification's stop flag */
+	gint *enroll_stop;
+	GThread *enroll_thread;
+	gint enroll_active;
 	gboolean finger_present, finger_needed;
 	guint32 fod;
 	GMutex ta_lock;
@@ -753,7 +893,7 @@ static GVariant *get_prop(GDBusConnection *conn, const char *sender, const char 
 	if (!strcmp(prop, "name"))
 		return g_variant_new_string("Goodix GF3658 (under display)");
 	if (!strcmp(prop, "num-enroll-stages"))
-		return g_variant_new_int32(30);
+		return g_variant_new_int32(15);
 	if (!strcmp(prop, "scan-type"))
 		return g_variant_new_string("press");
 	if (!strcmp(prop, "finger-present"))
@@ -766,6 +906,7 @@ static GVariant *get_prop(GDBusConnection *conn, const char *sender, const char 
 
 /* idle callbacks from the worker: UI state and status signals */
 struct ui {
+	const char *signal;
 	int fod;		/* -1: unchanged */
 	int needed, present;	/* -1: unchanged */
 	char *status;
@@ -777,7 +918,7 @@ static gboolean ui_apply(gpointer data)
 	struct ui *u = data;
 
 	if (u->status) {
-		emit(DEVICE_PATH, DEVICE_IFACE, "VerifyStatus",
+		emit(DEVICE_PATH, DEVICE_IFACE, u->signal ? u->signal : "VerifyStatus",
 		     g_variant_new("(sb)", u->status, u->done));
 	} else {
 		if (u->fod >= 0)
@@ -803,67 +944,281 @@ static void ui(int fod, int needed, int present)
 	g_idle_add(ui_apply, u);
 }
 
-static void status(const char *result, gboolean done)
+static void status_for(const char *signal, const char *result, gboolean done)
 {
 	struct ui *u = g_new0(struct ui, 1);
 
-	log_msg("verify: %s%s", result, done ? " (done)" : "");
+	log_msg("%s: %s%s", !strcmp(signal, "EnrollStatus") ? "enroll" : "verify",
+		result, done ? " (done)" : "");
+	u->signal = signal;
 	u->status = g_strdup(result);
 	u->done = done;
 	g_idle_add(ui_apply, u);
 }
 
+static void status(const char *result, gboolean done)
+{
+	status_for("VerifyStatus", result, done);
+}
+
+static void enroll_status(const char *result, gboolean done)
+{
+	status_for("EnrollStatus", result, done);
+}
+
+/* ---- Denial optical fingerprint presentation helper -------------------- */
+
+struct fod_session {
+	pid_t pid;
+	int in_fd, out_fd;
+	char buf[512];
+	size_t len;
+	unsigned serial;
+	gboolean active;
+};
+
+static void fod_stop(struct fod_session *f)
+{
+	int i;
+
+	if (f->in_fd >= 0) {
+		if (write(f->in_fd, "quit\n", 5) < 0) {
+			/* helper may already be gone */
+		}
+		close(f->in_fd);
+		f->in_fd = -1;
+	}
+	if (f->pid > 0) {
+		for (i = 0; i < 30; i++) {
+			pid_t r = waitpid(f->pid, NULL, WNOHANG);
+
+			if (r == f->pid || r < 0)
+				break;
+			g_usleep(10000);
+		}
+		if (i == 30) {
+			kill(f->pid, SIGTERM);
+			for (i = 0; i < 20; i++) {
+				if (waitpid(f->pid, NULL, WNOHANG) != 0)
+					break;
+				g_usleep(10000);
+			}
+			if (i == 20) {
+				kill(f->pid, SIGKILL);
+				waitpid(f->pid, NULL, 0);
+			}
+		}
+		f->pid = 0;
+	}
+	if (f->out_fd >= 0)
+		close(f->out_fd);
+	f->out_fd = -1;
+	f->len = 0;
+	f->active = FALSE;
+}
+
+static gboolean fod_read_line(struct fod_session *f, char *line, size_t n,
+			      int timeout_ms)
+{
+	double deadline = mono() + timeout_ms / 1000.0;
+
+	for (;;) {
+		char *nl = memchr(f->buf, '\n', f->len);
+		double left;
+		struct pollfd pfd;
+		ssize_t got;
+
+		if (nl) {
+			size_t used = (size_t)(nl - f->buf) + 1;
+			size_t copy = nl - f->buf;
+
+			if (copy >= n)
+				copy = n - 1;
+			memcpy(line, f->buf, copy);
+			if (copy && line[copy - 1] == '\r')
+				copy--;
+			line[copy] = 0;
+			memmove(f->buf, f->buf + used, f->len - used);
+			f->len -= used;
+			return TRUE;
+		}
+		left = deadline - mono();
+		if (left <= 0)
+			return FALSE;
+		pfd.fd = f->out_fd;
+		pfd.events = POLLIN;
+		pfd.revents = 0;
+		if (poll(&pfd, 1, (int)(left * 1000)) <= 0)
+			continue;
+		got = read(f->out_fd, f->buf + f->len, sizeof(f->buf) - f->len);
+		if (got <= 0) {
+			if (got < 0 && (errno == EAGAIN || errno == EINTR))
+				continue;
+			return FALSE;
+		}
+		f->len += (size_t)got;
+		if (f->len == sizeof(f->buf))
+			return FALSE;
+	}
+}
+
+static gboolean fod_write(struct fod_session *f, const char *s, size_t n)
+{
+	while (n) {
+		ssize_t w = write(f->in_fd, s, n);
+
+		if (w < 0) {
+			if (errno == EINTR)
+				continue;
+			return FALSE;
+		}
+		s += w;
+		n -= (size_t)w;
+	}
+	return TRUE;
+}
+
+static gboolean fod_start(struct fod_session *f, GError **err)
+{
+	int inpipe[2], outpipe[2];
+	char exe[PATH_MAX], helper[PATH_MAX + 16], *slash;
+	size_t n;
+	pid_t pid;
+
+	memset(f, 0, sizeof(*f));
+	f->in_fd = f->out_fd = -1;
+	n = readlink("/proc/self/exe", exe, sizeof(exe) - 1);
+	if (n <= 0)
+		return os_error(err, "readlink /proc/self/exe failed");
+	exe[n] = 0;
+	slash = strrchr(exe, '/');
+	if (!slash)
+		return os_error(err, "cannot resolve helper path");
+	*slash = 0;
+	snprintf(helper, sizeof(helper), "%s/fod-present", exe);
+	if (access(helper, X_OK) != 0)
+		snprintf(helper, sizeof(helper), "/run/current-system/sw/bin/fod-present");
+	if (pipe(inpipe) || pipe(outpipe))
+		return os_error(err, "pipe: %s", g_strerror(errno));
+	pid = fork();
+	if (pid < 0)
+		return os_error(err, "fork: %s", g_strerror(errno));
+	if (!pid) {
+		char *argv[] = { helper, (char *)"goodix-gf3658", (char *)"/dev/fp_illumination", NULL };
+
+		dup2(inpipe[0], STDIN_FILENO);
+		dup2(outpipe[1], STDOUT_FILENO);
+		close(inpipe[0]); close(inpipe[1]);
+		close(outpipe[0]); close(outpipe[1]);
+		setenv("XDG_RUNTIME_DIR", "/run/user/1000", 1);
+		setenv("WAYLAND_DISPLAY", "wayland-1", 1);
+		execv(helper, argv);
+		_exit(127);
+	}
+	close(inpipe[0]);
+	close(outpipe[1]);
+	f->pid = pid;
+	f->in_fd = inpipe[1];
+	f->out_fd = outpipe[0];
+	fcntl(f->out_fd, F_SETFL, fcntl(f->out_fd, F_GETFL) | O_NONBLOCK);
+	{
+		char line[128];
+
+		if (!fod_read_line(f, line, sizeof(line), 2500) || strcmp(line, "ARMED")) {
+			os_error(err, "presentation helper failed: %s", line);
+			fod_stop(f);
+			return FALSE;
+		}
+	}
+	return TRUE;
+}
+
+static gboolean fod_present_begin(struct fod_session *f, GError **err)
+{
+	char cmd[64], line[128];
+	unsigned serial = ++f->serial;
+
+	snprintf(cmd, sizeof(cmd), "present %u\n", serial);
+	if (!fod_write(f, cmd, strlen(cmd)))
+		return os_error(err, "presentation helper write failed");
+	for (;;) {
+		if (!fod_read_line(f, line, sizeof(line), 2500)) {
+			os_error(err, "presentation timeout waiting for ready");
+			return FALSE;
+		}
+		if (!strncmp(line, "READY ", 6)) {
+			unsigned got = 0;
+
+			if (sscanf(line, "READY %u", &got) == 1 && got == serial) {
+				f->active = TRUE;
+				return TRUE;
+			}
+			continue;
+		}
+		if (!strncmp(line, "STOPPED ", 8)) {
+			os_error(err, "presentation stopped: %s", line);
+			return FALSE;
+		}
+	}
+}
+
+static gboolean fod_present_end(struct fod_session *f, gboolean require_stop)
+{
+	char cmd[64], line[128];
+	unsigned serial = f->serial;
+
+	if (!f->active)
+		return TRUE;
+	snprintf(cmd, sizeof(cmd), "withdraw %u\n", serial);
+	fod_write(f, cmd, strlen(cmd));
+	f->active = FALSE;
+	if (!require_stop)
+		return TRUE;
+	for (;;) {
+		if (!fod_read_line(f, line, sizeof(line), 1500))
+			return FALSE;
+		if (!strncmp(line, "STOPPED ", 8)) {
+			unsigned got = 0;
+
+			if (sscanf(line, "STOPPED %u", &got) == 1 && got == serial)
+				return TRUE;
+		}
+	}
+}
+
 static gpointer verify_thread(gpointer data)
 {
 	struct verify *v = data;
+	struct fod_session pres;
 	GError *err = NULL;
 	int x, y;
 
+	memset(&pres, 0, sizeof(pres));
+	pres.in_fd = pres.out_fd = -1;
 	g_mutex_lock(&svc.ta_lock);
 	ui(1, TRUE, -1);
 	if (!ta_verify_begin(&err))
 		goto error;
+	if (!fod_start(&pres, &err))
+		goto error;
 	while (!g_atomic_int_get(v->stop)) {
 		int32_t code;
 		uint32_t fid;
-		double t0;
-		char *h;
 
 		if (!touch_path)
-			break;		/* (Python: an uncaught TypeError ends it) */
+			break;
 		if (!touch_wait_down(v->stop, &x, &y, &err)) {
 			if (err)
 				goto error;
 			break;
 		}
-		ui(2, -1, TRUE);
-		/*
-		 * the extension lights the spot, then puts the panel in FOD
-		 * HBM: our "UI ready" (MIUI captures ~200 ms after the touch)
-		 */
-		t0 = mono();
-		while ((h = hbm()) && strcmp(h, "2") && mono() - t0 < 0.8) {
-			g_free(h);
-			g_usleep(10000);
-		}
-		g_free(h);
-		h = hbm();
-		if (strcmp(h, "2")) {
-			FILE *f;
-
-			log_msg("no FOD HBM from the shell, setting it");
-			f = fopen(HBM, "we");
-			if (!f || fputs("2", f) < 0 || fclose(f)) {
-				os_error(&err, "[Errno %d] %s: '%s'", errno, g_strerror(errno), HBM);
-				g_free(h);
-				goto error;
-			}
-		}
-		g_free(h);
-		if (0.2 - (mono() - t0) > 0)
-			g_usleep((0.2 - (mono() - t0)) * 1e6);
-		if (!ta_capture_match(x, y, &code, &fid, &err))
+		if (!fod_present_begin(&pres, &err))
 			goto error;
+		if (!ta_capture_match(x, y, &code, &fid, &err)) {
+			fod_present_end(&pres, FALSE);
+			goto error;
+		}
+		fod_present_end(&pres, TRUE);
 		ui(1, -1, FALSE);
 		log_msg("touch at %d,%d: TA %d, finger 0x%x", x, y, code, fid);
 		if (code == GF_OK && id_in(v->ids, fid)) {
@@ -874,15 +1229,15 @@ static gpointer verify_thread(gpointer data)
 			status("verify-no-match", TRUE);
 			break;
 		}
-		/* not live / bad image: try again with the next touch */
 		status("verify-retry-scan", FALSE);
 	}
 	goto out;
 error:
-	log_msg("verify: %s", err->message);
+	log_msg("verify: %s", err ? err->message : "failed");
 	g_clear_error(&err);
 	status("verify-unknown-error", TRUE);
 out:
+	fod_stop(&pres);
 	ta_verify_end(NULL);
 	ui(0, FALSE, FALSE);
 	g_atomic_int_set(v->stop, 1);
@@ -898,9 +1253,151 @@ static void stop_verify(void)
 		g_atomic_int_set(svc.stop, 1);
 }
 
+struct enroll {
+	gint *stop;
+	char *user, *finger;
+};
+
+struct enroll_done {
+	char *user, *finger;
+	uint32_t id;
+};
+
+static gboolean enroll_done_apply(gpointer data)
+{
+	struct enroll_done *d = data;
+
+	prints_set(d->user, d->finger, d->id);
+	log_msg("enroll: %s %s = 0x%x", d->user, d->finger, d->id);
+	enroll_status("enroll-completed", TRUE);
+	g_free(d->user);
+	g_free(d->finger);
+	g_free(d);
+	return G_SOURCE_REMOVE;
+}
+
+static const char *enroll_retry_status(int32_t code)
+{
+	/* 1047 was the duplicate-area/image removal retry in the MIUI trace */
+	if (code == 1047)
+		return "enroll-remove-and-retry";
+	return "enroll-retry-scan";
+}
+
+static gpointer enroll_thread(gpointer data)
+{
+	struct enroll *e = data;
+	struct fod_session pres;
+	GError *err = NULL;
+	uint8_t hat[69];
+	uint32_t sid = 0, rem = 30;
+	gboolean done = FALSE, started = FALSE;
+	int x, y, touch_no = 0;
+	int32_t code = 0;
+
+	memset(&pres, 0, sizeof(pres));
+	pres.in_fd = pres.out_fd = -1;
+	g_mutex_lock(&svc.ta_lock);
+	ui(1, TRUE, -1);
+	log_msg("enroll: start for %s (%s)", e->user, e->finger);
+	if (!ta_make_hat(hat, &err))
+		goto error;
+	if (!ta_enroll_start(hat, &err))
+		goto error;
+	started = TRUE;
+	if (!fod_start(&pres, &err))
+		goto error;
+	while (!g_atomic_int_get(e->stop)) {
+		if (!touch_path) {
+			os_error(&err, "no touchscreen");
+			goto error;
+		}
+		if (!touch_wait_down(e->stop, &x, &y, &err)) {
+			if (err)
+				goto error;
+			break;
+		}
+		touch_no++;
+		if (!fod_present_begin(&pres, &err))
+			goto error;
+		if (!ta_enroll_image(x, y, touch_no, &sid, &rem, &done, &code, &err)) {
+			fod_present_end(&pres, FALSE);
+			goto error;
+		}
+		fod_present_end(&pres, TRUE);
+		ui(1, -1, FALSE);
+		log_msg("enroll: touch %d at %d,%d: TA %d, id 0x%x, left %u, done %d",
+			touch_no, x, y, code, sid, rem, done);
+		if (code == GF_OK) {
+			if (done) {
+				struct enroll_done *d;
+
+				if (!ta_enroll_finish(sid, &err))
+					goto error;
+				d = g_new0(struct enroll_done, 1);
+				d->user = g_strdup(e->user);
+				d->finger = g_strdup(e->finger);
+				d->id = sid;
+				g_idle_add(enroll_done_apply, d);
+				started = FALSE;
+				g_atomic_int_set(e->stop, 1);
+				goto out;
+			}
+			enroll_status("enroll-stage-passed", FALSE);
+			if (!ta_enroll_stage(sid, rem / 2, &err))
+				goto error;
+		} else {
+			if (!ta_enroll_retry(sid, rem, &err))
+				goto error;
+			enroll_status(enroll_retry_status(code), FALSE);
+		}
+	}
+	if (started) {
+		enroll_status("cancelled", TRUE);
+		ta_enroll_abort(sid, rem, NULL);
+	}
+	goto out;
+
+error:
+	log_msg("enroll: %s", err ? err->message : "failed");
+	g_clear_error(&err);
+	if (started)
+		ta_enroll_abort(sid, rem, NULL);
+	enroll_status("enroll-unknown-error", TRUE);
+out:
+	fod_stop(&pres);
+	ui(0, FALSE, FALSE);
+	g_atomic_int_set(e->stop, 1);
+	g_mutex_unlock(&svc.ta_lock);
+	g_atomic_int_set(&svc.enroll_active, 0);
+	g_free(e->user);
+	g_free(e->finger);
+	g_free(e);
+	return NULL;
+}
+
+static void stop_enroll(void)
+{
+	if (svc.enroll_stop)
+		g_atomic_int_set(svc.enroll_stop, 1);
+}
+
+static void join_enroll(void)
+{
+	if (svc.enroll_thread) {
+		GThread *t = svc.enroll_thread;
+
+		svc.enroll_thread = NULL;
+		g_thread_join(t);
+	}
+	g_atomic_int_set(&svc.enroll_active, 0);
+}
+
 static void release(void)
 {
 	stop_verify();
+	stop_enroll();
+	join_enroll();
 	if (svc.claim_watch) {
 		g_bus_unwatch_name(svc.claim_watch);
 		svc.claim_watch = 0;
@@ -1072,8 +1569,9 @@ static gboolean call(const char *sender, const char *name, GVariant *params, GVa
 
 		if (!check_claim(sender, e))
 			return FALSE;
-		if (svc.stop && !g_atomic_int_get(svc.stop))
-			return fail(e, "AlreadyInUse", "verification already running");
+		if ((svc.stop && !g_atomic_int_get(svc.stop)) ||
+		    g_atomic_int_get(&svc.enroll_active))
+			return fail(e, "AlreadyInUse", "device busy");
 		names = fingers_of(svc.claim_user);
 		if (!names->len) {
 			g_ptr_array_unref(names);
@@ -1116,13 +1614,41 @@ static gboolean call(const char *sender, const char *name, GVariant *params, GVa
 			return FALSE;
 		stop_verify();
 	} else if (!strcmp(name, "EnrollStart")) {
+		struct enroll *en;
+		const char *finger = arg;
+		gboolean known = FALSE;
+		guint i;
+
 		if (!check_claim(sender, e))
 			return FALSE;
-		return fail(e, "Internal", "enrollment is not supported yet");
+		if (g_atomic_int_get(&svc.enroll_active) ||
+		    (svc.stop && !g_atomic_int_get(svc.stop)))
+			return fail(e, "AlreadyInUse", "device busy");
+		if (!svc.claim_user)
+			return fail(e, "ClaimDevice", "device not claimed");
+		if (!finger || !*finger)
+			return fail(e, "Internal", "missing finger name");
+		for (i = 0; finger_names[i]; i++)
+			if (!strcmp(finger_names[i], finger))
+				known = TRUE;
+		if (!known)
+			return fail(e, "Internal", "unknown finger name: %s", finger);
+		if (svc.enroll_thread)
+			join_enroll();
+		svc.enroll_stop = g_new0(gint, 1);
+		en = g_new0(struct enroll, 1);
+		en->stop = svc.enroll_stop;
+		en->user = g_strdup(svc.claim_user);
+		en->finger = g_strdup(finger);
+		g_atomic_int_set(&svc.enroll_active, 1);
+		svc.enroll_thread = g_thread_new("enroll", enroll_thread, en);
 	} else if (!strcmp(name, "EnrollStop")) {
 		if (!check_claim(sender, e))
 			return FALSE;
-		return fail(e, "NoActionInProgress", "no enrollment running");
+		if (!g_atomic_int_get(&svc.enroll_active) && !svc.enroll_thread)
+			return fail(e, "NoActionInProgress", "no enrollment running");
+		stop_enroll();
+		join_enroll();
 	} else if (!strcmp(name, "DeleteEnrolledFingers") || !strcmp(name, "DeleteEnrolledFingers2") ||
 		   !strcmp(name, "DeleteEnrolledFinger")) {
 		return fail(e, "PrintsNotDeleted", "deleting prints is not supported yet");
