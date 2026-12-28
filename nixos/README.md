@@ -16,13 +16,20 @@ Run from the repository root (`denial-cezanne/`):
   - optional `cezanne.firmwarePackage`
   - NetworkManager Wi-Fi/Bluetooth bring-up services (ported from
     `linux/system/cezanne-base`)
+  - `cezanne.modem.enable` (default true): cezanne-modemd, NVRAM import,
+    udev rules and patched ModemManager with the mtk-ccmni plugin. The modem
+    requires booting from the boot slot (lk loads md1img there).
+  - `cezanne-bootok.service` resets the boot-slot shim failed-boot counter.
 - `nixosModules.denial-phone` — Denial phone session service:
   - systemd service `denial.service` modeled on the Arch unit
     (`PAMName=login`, `/dev/tty1`, `DENIAL_DRM_DEVICE=/dev/dri/card0`,
     `DENIAL_RENDER_DEVICE=/dev/dri/renderD128`, mobile shell profile, GPU cache,
     RT/CPU settings);
   - writes `/etc/denial/session.conf`;
-  - creates the session user (`alarm`, uid/gid 1000) and groups.
+  - creates the session user (`alarm`, uid/gid 1000) and groups;
+  - `services.denial-phone.apps` defaults to `denial-apps`: official Denial
+    phone apps (Files, Gallery, Clock, Camera, Phone, Sensors) repackaged for
+    NixOS with desktop entries, icons, user units and D-Bus services.
 - `nixosConfigurations.cezanne` — example aarch64 configuration using both
   modules plus `nixos/configuration.nix`.
 - `packages.aarch64-linux.cezanne-kernel` — kernel derivation from the
