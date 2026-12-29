@@ -28,8 +28,13 @@ Run from the repository root (`denial-cezanne/`):
   - writes `/etc/denial/session.conf`;
   - creates the session user (`alarm`, uid/gid 1000) and groups;
   - `services.denial-phone.apps` defaults to `denial-apps`: official Denial
-    phone apps (Files, Gallery, Clock, Camera, Phone, Sensors) repackaged for
-    NixOS with desktop entries, icons, user units and D-Bus services.
+    phone apps (Files, Gallery, Clock, Phone, Sensors) repackaged for NixOS
+    with desktop entries, icons, user units and D-Bus services.
+- `cezanne.camera.enable` (default true) adds the cezanne camera stack:
+  patched libcamera v0.7.2 (simple pipeline + software ISP, libcamerasrc),
+  cezanne-photo/cezanne-mono helpers, `/etc/libcamera` tuning files and the
+  Snapshot 51.0 cezanne fork. Camera is provided by Snapshot instead of the
+  braun-based Denial Camera app, which cezanne does not use.
 - `nixosConfigurations.cezanne` — example aarch64 configuration using both
   modules plus `nixos/configuration.nix`.
 - `packages.aarch64-linux.cezanne-kernel` — kernel derivation from the
