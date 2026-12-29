@@ -12,6 +12,11 @@
   Perpetua DTS/config/驱动适配。
 - **`src/linux-perpetua` 只是锁定参考**（`perpetua/v7.3`，commit `18f06e5`，基线 Linux 7.3.10），
   用于路线 B 评估，不得声称当前已有 Perpetua 支持。`src/phonewave`、`src/denial` 同样是锁定参考。
+- 路线 B 工作副本：已 fork `git@github.com:JIAnnLee22/linux-perpetua.git`，当前 fork/上游
+  发布分支为 **`perpetua/v7.4`**（`bdc940b`，基线 Linux 7.4.0）；本地工作树在
+  `/home/jiannlee22/Project/linux/linux-perpetua`（`upstream` 指向 `denialwm/linux-perpetua`,
+  开发分支 `cezanne`）。PR 目标分支应为 `perpetua/v7.4`，不是旧的 `perpetua/v7.3`。
+  下面的工作量估算最初按 v7.3/7.3.10 盘点，动工前需按 v7.4.0 基线复核。
 - **设备写入必须单独授权**：不要擅自 `fastboot flash`、刷 boot/recovery/misc/userdata/super、
   改分区/槽位、关闭校验或重启手机来跳过验证。原厂备份在 `stock/`（`boot.img`、
   `recovery-stock.img`、`misc-stock.img`），测试前确认恢复路径；`build/nixos-test/build-boot-image.sh`
@@ -110,8 +115,9 @@ bash build/nixos-test/build-boot-image.sh
 
 ## 3. 切换到 `denialwm/linux-perpetua` 的规范与工作量（路线 B）
 
-目标仓库：`https://github.com/denialwm/linux-perpetua`，本地参考 `src/linux-perpetua`
-（`perpetua/v7.3`，基线 **Linux 7.3.10**）。当前树 **0 处 mt6885 适配**。
+目标仓库：`https://github.com/denialwm/linux-perpetua`，当前 release 分支为
+**`perpetua/v7.4`**（基线 **Linux 7.4.0**）；本地锁定参考 `src/linux-perpetua` 仍是旧的
+`perpetua/v7.3`（Linux 7.3.10）。当前树 **0 处 mt6885 适配**。
 
 ### 3.1 Perpetua 项目规范（必须遵守）
 
@@ -146,6 +152,8 @@ bash build/nixos-test/build-boot-image.sh
 - `cezanne-linux-port`：**84 个 in-tree 补丁约 2.3 万行**（基线 7.3.1）、**OOT 驱动约 10 万行**
   （connectivity 4.1 万、fingerprint 1.5 万、vdec 1.5 万、scp 1.2 万、camera 7.3k、venc 2.5k、
   modem-ccci 2.8k、apu 1.8k 等）、**DT 约 4.7k 行**；Perpetua 基线 7.3.10 且零 mt6885 适配。
+- 基线差异：v7.3 (7.3.10) → v7.4 (7.4.0) 只需关注 7.3→7.4 的上游变化；上述 84 补丁/
+  10 万行 OOT/4.7k DT 的数字来自 7.3.1 移植，迁到 7.4 时 rebase 成本需额外评估。
 - 最接近的复用模板：**MT6877（pissarro/ivan）**：clock/pinctrl/pmdomain/LVTS/SVS 数据表、
   GT9896、MT6359、CS35L41、AW8697、Panfrost（G77/G68 同为 Valhall v9 JM）；MT6897/tb373fu
   作 `mediatek-lk` 参考。cezanne 当前显示走**经典 `mediatek-drm` cmd-mode**，而 Perpetua 的
@@ -178,7 +186,22 @@ bash build/nixos-test/build-boot-image.sh
 6. **模组代差**：Perpetua `mtk_ccci` 目前只有 MT6877 数据，DL/DPMAIF/CCIF 与 MT6885 存在代差；
    SIM 冷启动在 cezanne 上已知未完全解决。
 
-## 4. 禁止/必须确认清单（速查）
+## 4. 提交与推送规范
+
+- **验证有进展先 commit**：任何修改经离线构建/检查或真机验证确认有进展后，先做本地 commit
+  再继续下一项工作；不要把大量已验证改动堆在工作区。commit 按单一逻辑变化拆分，提交信息
+  说明改动与原因。
+- **push 前审核未 push 提交**：需要 push 前先检查所有未 push 提交（`git log @{u}..HEAD`、
+  `git diff @{u}..HEAD`），逐条对照 Denial/linux-perpetua 上游规范
+  （`.github/CONTRIBUTING.md` 与 `devices/README`）：提交拆分与顺序（upstream backport → SoC
+  dtsi → bindings/drivers → 板级 dts → config fragments）、标题前缀、`checkpatch.pl`、禁止
+  OOT/vendor/`of_machine_is_compatible`/文本 include/module_param 使能硬件、PR 描述所需证据与
+  AI 模型声明等。
+- **不合格的未 push 提交必须重写**：若审核发现不符合规范，用 `git rebase -i`、`git commit
+  --amend` 或重新拆分/合并提交并改写提交信息，符合规范后再 push；不要用额外 commit 叠在未
+  push 历史上修补。已 push 的提交不要随意重写（除非已与上游明确协调）。
+
+## 5. 禁止/必须确认清单（速查）
 
 - 未经明确授权：不刷写任何分区、不改槽位、不重启真机、不自动恢复/写入 `stock`/`userdata`/`super`。
 - 不把预构建/临时测试态写成"已完成"；每项功能需有真机或离线证据，区分已验证/推断/待验证。
