@@ -19,6 +19,7 @@
   '';
   patches = (old.patches or [ ]) ++ [
     ../../gnome-apps/snapshot/0001-cezanne-fork.patch
+    ../../gnome-apps/snapshot/0002-cezanne-default-main-camera.patch
   ];
 
   preFixup = (old.preFixup or "") + ''

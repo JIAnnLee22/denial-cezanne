@@ -1,0 +1,15 @@
+diff --git a/src/widgets/camera.rs b/src/widgets/camera.rs
+--- a/src/widgets/camera.rs
++++ b/src/widgets/camera.rs
+@@ -666,6 +666,10 @@
+                     move |camera| {
+                         let stored_id = obj.imp().settings().string("last-camera-id");
+-                        !stored_id.is_empty() && id_from_pw(camera) == stored_id
++                        if !stored_id.is_empty() {
++                            id_from_pw(camera) == stored_id
++                        } else {
++                            camera.model().as_deref() == Some("imx682")
++                        }
+                     }
+                 )) {
+                     log::error!("Could not start the device provider: {err}");
