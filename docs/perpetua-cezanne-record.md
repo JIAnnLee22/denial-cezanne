@@ -33,14 +33,35 @@ compatible `mediatek,MT6885`）。本文件只记录已查证事实；未验证�
 - 仅作为设备证据；Perpetua 树（Linux 7.4.0，`perpetua/v7.4`）不引入 OOT/vendor/文本
   include/`of_machine_is_compatible`/`module_param` 使能硬件。
 
-## 当前 Perpetua 离线状态（截至首个 P0 提交集）
+## 当前 Perpetua 进度（`cezanne` 分支，HEAD `e4bdae2fa`，本地未 push）
 
-- `devices/cezanne` 已注册（boot=android-v2）；`arch/arm64/configs/mt6885.config` 存在；
-  `mt6885.dtsi` 仅有 CPU/缓存/GICv3/timer/PSCI/固定时钟等最小 SoC 基础；
-  `mt6885-xiaomi-cezanne.dts` 含 memory/reserved-memory/bootargs/fdt-handoff。
-- 已验证：`devices/config cezanne`、`Image modules dtbs` 无新增 warning/error、
-  `devices/check cezanne OBJDIR BASE` 通过（dt-schema 仅接受 chosen/fdt-handoff 被
-  dt-schema 内建 chosen schema 拒绝这一条，记录于 `devices/cezanne/dt-schema.known`）、
-  `handoff/test` 本机 0 / 跨设备 2。
-- 当前功能矩阵（Perpetua 树）：全部外设/显示/触摸/USB/充电/电池/传感器/modem/camera
-  均未验证、尚未移植（仅离线构建与 handoff 检查通过）。
+基于 `perpetua/v7.4`（`bdc940b88`），已集成 18 个本地提交（全部位于
+`origin/perpetua/v7.4` 之上、未 push；分支未设 upstream；主工作树干净），
+全部经子代理离线验证：
+
+| 提交集 | 数量 | 内容 |
+|---|---|---|
+| 设备骨架/board/handoff/config | 5 | `devices/cezanne`（boot=android-v2）、MT6885 SoC 基础 dtsi、板级 dts（memory/reserved-memory/bootargs/fdt-handoff）、arm dt-bindings、`mt6885.config` |
+| pinctrl | 4 | binding（required 属性已按评审修正）、驱动、dts 节点、config |
+| clock | 5 | binding（含 reset）、onecell 表容量修正、驱动、dts 控制器、config |
+| pmdomain | 4 | binding、驱动、dts 电源域、config |
+
+- 离线验证（各提交集均执行）：`devices/config cezanne`、`Image modules dtbs`（含 `W=1`）
+  无新增 warning/error；`devices/check cezanne OBJDIR BASE` 通过（含 dt-schema、handoff
+  identity，例外记录于 `devices/cezanne/dt-schema.known`）；`handoff/test` 三组断言
+  0/2/2；`scripts/checkpatch.pl` 仅新文件 `FILE_PATH_CHANGES` 警告。
+- 已验证（离线）：以上构建/检查/交接链路；Perpetua 内核**尚未真机启动**。
+- 未验证/未移植（P0 剩余）：真机首次启动、显示/DSI/面板、USB/TCPC/充电/电池、触摸
+  GT9896、Panfrost、CPU DVFS/cpuidle/SVS、IOMMU/SMI；thermal 子任务进行中。
+- 不在 P0：modem/CCCI、camera、APU、指纹、音频（P1/P2）；MT6635 Wi-Fi/BT（CONNAC2）
+  无 in-tree 驱动，按规范独立立项。
+
+## 真机路线 A 验证（参考内核 7.3.1-cezanne33，非 Perpetua）
+
+- `fastboot flash recovery artifacts/recovery-nixos-push.img` 成功（仅 recovery 单分区，
+  经授权）；设备运行 Linux `7.3.1-cezanne33` + NixOS RAM rootfs，SSH `172.16.42.1` 可达。
+- 已验证：`mediatek-drm` / `panel-xiaomi-j10` / backlight 日志正常；Denial 会话绘制
+  `DSI-1 1080x2400 @121.718Hz` Welcome 窗口。
+- `mtk-power-controller ... Timed out. Forcing sync_state()` 为历史已知常规提示。
+- 以上是路线 A 参考内核的证据，不构成 Perpetua 真机验证；recovery 分区当前为测试
+  镜像，恢复原厂需另行授权 `bash build/nixos-test/run.sh stop`。

@@ -5,6 +5,17 @@
 构建/检查链路并确定显示路线；不触及相机、modem/CCCI、APU、指纹、音频、Wi-Fi/BT 等
 P1/P2 子系统，不引入任何 OOT/vendor 栈。
 
+## 当前进度（记录节点：`cezanne` 分支 HEAD `e4bdae2fa`，未 push）
+
+- 已集成 18 个本地提交：设备骨架/board/handoff/config（5）、pinctrl（4）、clock（5）、
+  pmdomain（4），覆盖 D1–D4 与 D6 的 pmdomain 部分；全部通过 `devices/config`、
+  `Image modules dtbs`（含 W=1）、`devices/check`（dt-schema/handoff identity）、
+  `handoff/test`（0/2/2）、checkpatch（仅新文件 FILE_PATH_CHANGES 警告）。
+- 进行中/未开始：D6 thermal 子任务进行中；D7 显示路线决策、D8 触摸 GT9896/Panfrost、
+  D9–D10 汇总与真机 boot 验证未开始（Perpetua 内核尚未上机）。
+- 真机证据当前仅来自路线 A 参考内核（7.3.1-cezanne33 + NixOS RAM rootfs），详见
+  `docs/perpetua-cezanne-record.md`。
+
 ## 约束
 
 - 参考内核 `cezanne-linux-port`（v7.3.1 + 84 个 in-tree 补丁 + ~10 万行 OOT 驱动）仅作为
