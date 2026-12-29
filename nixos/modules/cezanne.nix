@@ -15,6 +15,13 @@ let
     (builtins.readFile (base + "/usr/local/bin/cezanne-bt-up"));
   cezanneModem = pkgs.callPackage ../packages/cezanne-modem.nix { };
   modemmanagerCezanne = pkgs.callPackage ../packages/modemmanager-cezanne.nix { };
+  libcameraCezanne = pkgs.callPackage ../packages/libcamera-cezanne.nix { };
+  cezannePhoto = pkgs.callPackage ../packages/cezanne-photo.nix { };
+  snapshotCezanne = pkgs.callPackage ../packages/snapshot-cezanne.nix {
+    snapshot = pkgs.snapshot;
+    libcamera-cezanne = libcameraCezanne;
+    cezanne-photo = cezannePhoto;
+  };
 
   servicePath = [
     pkgs.coreutils
@@ -97,6 +104,12 @@ in
       type = lib.types.bool;
       default = true;
       description = "Enable cezanne modem userspace, NVRAM import and patched ModemManager.";
+    };
+
+    camera.enable = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "Enable the cezanne camera stack (patched libcamera + Snapshot fork).";
     };
   };
 
@@ -206,6 +219,21 @@ in
           ExecStart = "${cezanneBtUp}/bin/cezanne-bt-up";
         };
       };
+    })
+
+    (lib.mkIf cfg.camera.enable {
+      environment.systemPackages = [ snapshotCezanne ];
+
+      environment.etc = {
+        "libcamera/configuration.yaml".text = builtins.readFile (base + "/etc/libcamera/configuration.yaml");
+        "libcamera/ipa/simple/hi1337.yaml".text = builtins.readFile (base + "/etc/libcamera/ipa/simple/hi1337.yaml");
+        "libcamera/ipa/simple/imx682.yaml".text = builtins.readFile (base + "/etc/libcamera/ipa/simple/imx682.yaml");
+        "libcamera/ipa/simple/s5k3t2.yaml".text = builtins.readFile (base + "/etc/libcamera/ipa/simple/s5k3t2.yaml");
+        "libcamera/ipa/simple/s5k5e9.yaml".text = builtins.readFile (base + "/etc/libcamera/ipa/simple/s5k5e9.yaml");
+        "modules-load.d/cezanne-camera.conf".text = builtins.readFile (base + "/usr/lib/modules-load.d/cezanne-camera.conf");
+      };
+
+      services.udev.extraRules = builtins.readFile (base + "/etc/udev/rules.d/62-cezanne-dma-heap.rules");
     })
 
     (lib.mkIf cfg.modem.enable {

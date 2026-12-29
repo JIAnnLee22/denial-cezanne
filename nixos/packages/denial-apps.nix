@@ -59,13 +59,13 @@ stdenvNoCC.mkDerivation {
   version = "2026.12.25.r329";
 
   # Denial's own phone apps from the signed aarch64 phone repository:
-  # Files, Gallery, Clock (+ RTC wake helper), Camera, Phone (calls/messages)
-  # and Sensors. They are repackaged for NixOS like the Denial runtime.
+  # Files, Gallery, Clock (+ RTC wake helper), Phone (calls/messages) and
+  # Sensors. Camera is provided by snapshot-cezanne instead: Denial Camera
+  # requires the phonewave braun backend, which cezanne does not use.
   srcs = [
     (pkg "files" "sha256-tvnWZYd76u5rEihn1bMiAC5L9b5bKoSSqCRJXdPnsks=")
     (pkg "gallery" "sha256-l5iYzqzIrYe3ZnmzALS8PUhtV/W1w6cziatSEec9vPk=")
     (pkg "clock" "sha256-F6pAIuuldr68BL3lVj4H4oe3lBnyzB9tTgZyIXycCOk=")
-    (pkg "camera" "sha256-hLsc57zBCd+LaMEFh7j8upV8EQB59T5TEb8kQMcS7aI=")
     (pkg "phone" "sha256-YmnGnYhMEThIVBDEIfjkNGb0hVj4mGys4G3V5b2gxN0=")
     (pkg "sensors" "sha256-LMHXVBRdwoNBvxXKWxsC/dXVt5lTZ8KCF6aMoJwzOPA=")
   ];

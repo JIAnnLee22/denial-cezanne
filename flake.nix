@@ -49,6 +49,13 @@
         modemmanager-cezanne = pkgs.callPackage ./nixos/packages/modemmanager-cezanne.nix { };
         denial = pkgs.callPackage ./nixos/packages/denial-aarch64.nix { };
         denial-apps = pkgs.callPackage ./nixos/packages/denial-apps.nix { };
+        libcamera-cezanne = pkgs.callPackage ./nixos/packages/libcamera-cezanne.nix { };
+        cezanne-photo = pkgs.callPackage ./nixos/packages/cezanne-photo.nix { };
+        snapshot-cezanne = pkgs.callPackage ./nixos/packages/snapshot-cezanne.nix {
+          snapshot = pkgs.snapshot;
+          libcamera-cezanne = pkgs.callPackage ./nixos/packages/libcamera-cezanne.nix { };
+          cezanne-photo = pkgs.callPackage ./nixos/packages/cezanne-photo.nix { };
+        };
       };
     };
 }
