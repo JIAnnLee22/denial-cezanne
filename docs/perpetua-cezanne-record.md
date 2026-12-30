@@ -1,16 +1,22 @@
-# cezanne — linux-perpetua Step 0 / P0 record draft
+# cezanne — linux-perpetua Step 0 / P0 record
 
 设备：Xiaomi Redmi K30 Ultra（M2006J10C，codename `cezanne`），SoC MT6885/MT6889
 （`ro.board.platform=mt6885`，`ro.hardware=mt6889`，runtime DT model `MT6889Z/CZA`，
 compatible `mediatek,MT6885`）。本文件只记录已查证事实；未验证项明确标注。
 
-## 恢复路径与备份（已有，未修改）
+## 恢复路径与备份（未修改）
 
-- 非 A/B 设备；boot（64 MiB，`sdc42`）、recovery（128 MiB，`sdc1`）、misc 备份位于
-  `denial-cezanne/stock/`：`boot.img`、`recovery-stock.img`、`misc-stock.img`；
-  `docs/a0-recovery-inventory.md` 记录 SHA-256。boot 槽 `stock/boot.img` SHA-256
-  `1b9b24c38cfdc4e40c145196cbc830f840fbf88cfe54c6b49d739f1397ca0054`。
+- 非 A/B 设备；boot（64 MiB，`sdc42`）、recovery（128 MiB，`sdc1`）、misc（4 MiB，
+  `sdc2`）备份位于 `denial-cezanne/stock/`：`boot.img`、`recovery-stock.img`、
+  `misc-stock.img`；`docs/a0-recovery-inventory.md` 记录 SHA-256。
+  - stock boot `1b9b24c38cfdc4e40c145196cbc830f840fbf88cfe54c6b49d739f1397ca0054`
+  - stock recovery `1b8c844932c50e559138c04218d768877240b0726c9f4989550f7164e989a940`
+  - stock misc `23e8bfe7145f7a9b5e02b65eb1a013978a43b2f160538b8f59155cc70c5666c`
+  - 注意：`stock/misc-stock.img` 前 19 字节为 `bootonce-bootloader`（原厂备份原样），
+    与常规空 BCB 不同；使用它恢复 misc 前需确认预期。
 - 未经明确授权不执行任何分区写入/刷机/重启；真机测试前确认恢复路径与电量。
+- 当前已授权写入仅 boot 单分区（早期曾单独授权 recovery 分区）；misc 的 BCB 实验
+  为本次自动 fastboot 调查的一部分，仅写前 32 字节 command 字段。
 
 ## 启动链与 stock FDT
 
@@ -22,9 +28,13 @@ compatible `mediatek,MT6885`）。本文件只记录已查证事实；未验证�
 - 真机 Android 运行态 `logs/a0-dt-model.bin` / `a0-dt-compatible.bin` 记录
   model `MT6889Z/CZA`、compatible `mediatek,MT6885`，故 DTS `fdt-handoff` 同时匹配
   `stock-model = "MT6889Z/CZA", "MT6885"`。
-- 主机 `devices/handoff/test` fixture：由上述 stock dtb 重建，补 `/chosen/linux,initrd-start/end`
-  （0x47c80000–0x47d98000）；kernel range 0x40080000–0x48000000 为按 stock 加载地址取的
-  临时值（**未从真机 /proc/iomem 采集，待首次真机启动确认**）。
+- 主机 `devices/handoff/test` fixture：由上述 stock dtb 重建，补
+  `/chosen/linux,initrd-start/end`（0x47c80000–0x47d98000）；kernel range
+  0x40080000–0x48000000 为按 stock 加载地址取的临时值（**未从真机 /proc/iomem 采集，待首次真机启动确认**）。
+- **已验证的 Perpetua 启动镜像方式**：`devices/boot/android-v2 TEMPLATE IMAGE RAMDISK OUT`
+  （模板用 `denial-cezanne/artifacts/boot-nixos-push.img`，**不传 `--dtb`**，保留模板
+  stock DTB，由内核 fdt-handoff 引导内置 Perpetua DTB）；`--dtb` 直接传路线 A DTB
+  或 shim 方式不可靠。
 
 ## 参考内核 pin
 
@@ -33,37 +43,110 @@ compatible `mediatek,MT6885`）。本文件只记录已查证事实；未验证�
 - 仅作为设备证据；Perpetua 树（Linux 7.4.0，`perpetua/v7.4`）不引入 OOT/vendor/文本
   include/`of_machine_is_compatible`/`module_param` 使能硬件。
 
-## 当前 Perpetua 进度（`cezanne` 分支，HEAD `b99307b56`，本地未 push）
+## 当前 Perpetua 进度（`cezanne` 分支，HEAD `869b35155`，本地未 push）
 
-基于 `perpetua/v7.4`（`bdc940b88`），已集成 25 个本地提交（全部位于
-`origin/perpetua/v7.4` 之上、未 push；分支未设 upstream；主工作树干净），
-全部经子代理离线验证：
+基于 `perpetua/v7.4`（`bdc940b88`），已集成 58 个本地提交（全部位于
+`origin/perpetua/v7.4` 之上、未 push；分支未设 upstream；主工作树干净）：
 
 | 提交集 | 数量 | 内容 |
 |---|---|---|
-| 设备骨架/board/handoff/config | 5 | `devices/cezanne`（boot=android-v2）、MT6885 SoC 基础 dtsi、板级 dts（memory/reserved-memory/bootargs/fdt-handoff）、arm dt-bindings、`mt6885.config` |
-| pinctrl | 4 | binding（required 属性已按评审修正）、驱动、dts 节点、config |
+| 设备骨架/board/handoff/config | 5 | `devices/cezanne`（boot=android-v2）、MT6885 SoC 基础 dtsi、板级 dts、arm dt-bindings、`mt6885.config` |
+| pinctrl | 4 | binding、驱动、dts 节点、config |
 | clock | 5 | binding（含 reset）、onecell 表容量修正、驱动、dts 控制器、config |
 | pmdomain | 4 | binding、驱动、dts 电源域、config |
-| LVTS thermal | 7 | LVTS/efuse binding、驱动（MSR 全测量周期、深度挂起重编程）、dts 传感器与热区、config |
+| LVTS thermal | 7 | LVTS/efuse binding、驱动、dts 传感器与热区、config |
+| ramoops / simplefb / PLL_AO / USB / watchdog / PMIC / UFS | 16 | 见下；其中 earlycon-ramlog 探针已从系列移除 |
+| Panfrost GPU | 5 | dtsi GPU/OPP 表 → binding（MT6885 Mali-G77, 5 域）→ driver（G77 ID 0x9000、timestamp shift/hold、64-bit VA、soft-reset/cycle/job 修复、MT6885 mfgcfg timestamp quirk）→ devfreq OPP notifier → board enable GPU |
+| 触摸 GT9896 | 3 | dtsi I2C0/I2C5 控制器 → board MT6360(VTP)+GT9896 节点 → config GOODIX_GT9896 |
+| J10 面板驱动 | 3 | binding `xiaomi,j10-38-08-0a` → `panel-xiaomi-j10-38-08-0a.c`（bridge/DSC/backlight/HBM/doze/idle/color）+ Kconfig/Makefile + `include/drm/mtk_drm.h` → config |
+| simplefb 保留内存修复 | 1 | `/chosen` 添加 `ranges`、`reserved-memory/framebuffer@7ae10000`（0x1df0000, no-map） |
+| DSI 命令模式 kick 控制台 | 5 | kick binding → `mtk-dsi-cmd-kick` 驱动（60/120Hz/TE/双 pipe 翻转/RDMA golden/stuck recovery/backlight）+ header/Kconfig/Makefile → `drm_sysfb` 更新钩子 → board `lk_kick` 节点 → config（DRM_SIMPLEDRM=y、FB_SIMPLE=n、MTK_DSI_CMD_KICK=y） |
 
-- 离线验证（各提交集均执行）：`devices/config cezanne`、`Image modules dtbs`（含 `W=1`）
-  无新增 warning/error；`devices/check cezanne OBJDIR BASE` 通过（含 dt-schema、handoff
-  identity，例外记录于 `devices/cezanne/dt-schema.known`）；`handoff/test` 三组断言
-  0/2/2；`scripts/checkpatch.pl` 仅新文件 `FILE_PATH_CHANGES` 警告。
-- 已验证（离线）：以上构建/检查/交接链路；LVTS thermal（binding/驱动/dts 传感器与
-  热区/config）已集成，仅离线验证；Perpetua 内核**尚未真机启动**。
-- 未验证/未移植（P0 剩余）：真机首次启动、显示/DSI/面板、USB/TCPC/充电/电池、触摸
-  GT9896、Panfrost、CPU DVFS/cpuidle/SVS、IOMMU/SMI。
+- 离线验证（各提交集均执行）：`devices/config cezanne`、`Image dtbs`（增量）无新增
+  warning/error；`devices/check cezanne /dev/shm/perpetua-build/cezanne bdc940b88`
+  EXIT=0（含 dt-schema、handoff identity；例外记录于 `devices/cezanne/dt-schema.known`）；
+  `scripts/checkpatch.pl` 除新文件 `FILE_PATH_CHANGES` 外 0 error/warning。
+- 最新构建产物：`/dev/shm/perpetua-build/cezanne/arch/arm64/boot/Image`（当前 HEAD
+  含 Panfrost+touch+panel+kick console）、`mt6885-xiaomi-cezanne.dtb`；已生成备用测试
+  镜像 `/home/jiannlee22/Project/linux/build-perpetua/perpetua-p0-boot-builtin-gpu-touch-kick.img`
+  SHA-256 `22984e8931f0569f96db5cc509df75046e26414b2c2ea8412d9dbe595f0ecce8`（尚未刷入）。
+- 已验证（离线）：构建/检查/交接链路；上述所有离线提交。**尚未在真机验证 Panfrost、
+  GT9896、J10 面板、kick/simpledrm 控制台**（设备当前不在线，见下）。
+
+## 真机路线 B（Perpetua）已验证里程碑（仅写 boot 单分区）
+
+| 镜像 | SHA-256 | 真机结果 |
+|---|---|---|
+| `perpetua-p0-boot-builtin-pllao.img` | — | 内核启动到 NIXOS-INIT，越过 SPI 挂死点（PLL_AO 等价路线 A 0044） |
+| `perpetua-p0-boot-builtin-usb-wdt.img` | `a05af85c…229fb15` | 完整启动 stage2，rootfs 4.2GB 推送成功，SSH 可达，denial.service active（watchdog 修复 31s 重启循环） |
+| `perpetua-p0-boot-builtin-pmic.img` | `a63cca6c…1a7ad9` | 50 个 regulator 注册，`vsram_gpu`/`vgpu` 就位，原 power-controller 报错消失 |
+| `perpetua-p0-boot-builtin-ufs2.img` | `24963b21…5cc56a` | UFS `TOSHIBA THGJFCT2T84BAKCB` 枚举，sdc 477GiB，`misc partition not found` 消失 |
+
+- 已确认真机日志关键行：`Linux version 7.4.0+ ... #13`、`Run /init as init process`、
+  `NIXOS-INIT`、`mtk-wdt ... Watchdog enabled (timeout=31 sec)`、`usb0 172.16.42.1/24`、
+  `ufshcd-mtk 11270000.ufshci`。
+- 已确认的根因链：PLL_AO（SPI probe 关 MAINPLL 挂死）→ watchdog 节点（LK 遗留硬狗
+  无人喂导致重启循环）→ force-vbus（T-PHY+MTU3）→ PMIC regulator → UFS（不配 vcc-supply，
+  MT6359P 无匹配 regulator 会 -517 defer，依赖 LK 上电）。
+- UFS 非致命告警：`find ti,syscon-reset fail`、vdd-hba/vcc/vccq/vccq2 缺 regulator
+  （assumed enabled）、reset control 缺绑定。
+- 已知启动日志遗留：PMIC 最小节点导致 `mt6359-auxadc/rtc/keys/accdet Failed to locate of_node`
+  警告；simple-framebuffer 此前报 `No memory resource`（已在 HEAD 修复：`/chosen` ranges +
+  保留显存，待真机复验）。
+
+## 路线 A 参考对照
+
+- 用 cezanne-linux-port 重编 `7.3.1-cezanne33` 内核，真机启动成功；用户确认 Denial
+  已点亮（屏幕目视）。boot 镜像 `artifacts/boot-nixos-push.img`（SHA
+  `40372fc8c574fd5794fba18fa1b2450d756a879990ec37e3b58e153ab4e4c153`）。
+- 以上是路线 A 参考内核证据，不构成 Perpetua 真机验证。
+
+## 显示路线决定与现状
+
+- Perpetua 当前只有经典 `mediatek-drm`（无 DPU 驱动）；路线 A 的显示补丁
+  `0021–0034/0065/0066` 也是经典 mediatek-drm cmd-mode + DSI + DSC 路线。**决定沿用
+  经典 mediatek-drm，不采用 mtk-dpu**。
+- 已落地轻量阶段：`mtk-dsi-cmd-kick` + DRM `simpledrm` + `/chosen/simple-framebuffer`
+  （保留 LK 的 DSI 命令模式管线并由 simpledrm fbcon 更新触发帧），目标先点亮启动日志/
+  控制台；需真机验证 `/dev/fb0` 与屏幕输出。
+- 已单独验收 J10 面板驱动（`panel-xiaomi-j10-38-08-0a.c` + binding），依赖后续
+  DSI host 节点/显示核心；当前 DTS 尚未接 DSI host 与 panel 节点（面板驱动仅编译进 Image）。
+- 待移植（大块）：显示平台（`0022` mm clocks/mmsys/mutex/disp PD）与经典 mediatek-drm
+  MT6885 cmd-mode/DSI/DSC 核心（`0023` 及后续 `0024–0031/0034/0065/0066`），以及对应
+  dtsi 显示节点；移植时跳过 `0023` 中的面板文件（已单独存在）。
+
+## 自动返回 fastboot 调查（未成功，注意当前设备状态）
+
+- 背景：测试后希望无需按键回到 fastboot。尝试了：
+  1. Linux `reboot(RESTART2,"bootloader")`：普通重启回 Perpetua（MTK LK 不认该 reason）。
+  2. TOPRGU `NONRST_REG2(0x10007024)` 直接写值（`/dev/mem` 可读写；经真实 `reboot`
+     syscall 验证重启）：`0x40002004`（stage2+bit2）、`0x60002003`（stage3+mode3）均回
+     Perpetua；`mtk_wdt` 的 reboot notifier（bit2）未使 LK 进 fastboot。注意 busybox
+     `reboot` 在 initrd 不触发真实重启，需 tiny static 程序调用 reboot syscall。
+  3. BCB `bootonce-bootloader`（写入 `/dev/sdc2` 前 32 字节，经真实 reboot）：LK 忽略，
+     回 Perpetua，initrd 清空 BCB。
+  4. BCB `boot-fastboot`（同样写入）：真实重启后 host **不再枚举任何 USB 设备**
+     （无 fastboot/RNDIS/preloader），设备当前状态未知；可能停在 stock recovery UI、
+     fastbootd 未拉起 USB、或低电关机/关机充电（需物理按键）。
+- **设备当前状态（重要）**：USB 无枚举、`fastboot devices` 空、RNDIS 不在线；boot 分区
+  内容仍是 `perpetua-p0-boot-builtin-ufs2.img`（#13）；misc 前 32 字节曾写入
+  `boot-fastboot`（重启前确认，重启后未读到）。设备恢复建议（待用户/现场操作）：
+  - 长按 Power（或 Power+Volume Down 组合键）进入 fastboot；进入后核对
+    `fastboot devices`。
+  - 若 BCB 导致反复进 recovery，进入 fastboot 后清除/恢复 misc（`stock/misc-stock.img`
+    或写零 BCB）再刷 boot；恢复 boot 可用路线 A `artifacts/boot-nixos-push.img` 或新测试
+    镜像 `perpetua-p0-boot-builtin-gpu-touch-kick.img`。
+  - 未经明确授权不要写其它分区；misc 实验后需记录最终内容与恢复动作。
+- 教训：Android/MTK 设备不能假设 Linux reboot reason 生效；BCB/reboot-mode 需真机验证，
+  且需为设备失联预留物理恢复方案。后续自动 fastboot 需在设备恢复后继续验证（尤其电池
+  电量与 `boot-fastboot` 是否真正触发 recovery fastbootd）。
+
+## 未验证/未移植（P0 剩余）
+
+- 真机复验：Panfrost GPU probe/OPP/供电；GT9896 触摸 probe；J10 面板与 kick/simpledrm
+  控制台；simplefb 显存保留修复。
+- 显示核心：经典 mediatek-drm MT6885 cmd-mode/DSI/DSC 平台与 dtsi 节点、面板接入。
+- 其余 P0：MT6360 充电/电池/ADC 节点、CPU DVFS/cpuidle/SVS、IOMMU/SMI、UFS 告警清理、
+  PMIC 子节点告警清理、自动 fastboot 可靠方案。
 - 不在 P0：modem/CCCI、camera、APU、指纹、音频（P1/P2）；MT6635 Wi-Fi/BT（CONNAC2）
   无 in-tree 驱动，按规范独立立项。
-
-## 真机路线 A 验证（参考内核 7.3.1-cezanne33，非 Perpetua）
-
-- `fastboot flash recovery artifacts/recovery-nixos-push.img` 成功（仅 recovery 单分区，
-  经授权）；设备运行 Linux `7.3.1-cezanne33` + NixOS RAM rootfs，SSH `172.16.42.1` 可达。
-- 已验证：`mediatek-drm` / `panel-xiaomi-j10` / backlight 日志正常；Denial 会话绘制
-  `DSI-1 1080x2400 @121.718Hz` Welcome 窗口；屏幕目视确认仍待用户。
-- `mtk-power-controller ... Timed out. Forcing sync_state()` 为历史已知常规提示。
-- 以上是路线 A 参考内核的证据，不构成 Perpetua 真机验证；recovery 分区当前为测试
-  镜像，恢复原厂需另行授权 `bash build/nixos-test/run.sh stop`。
