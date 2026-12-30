@@ -43,9 +43,9 @@ compatible `mediatek,MT6885`）。本文件只记录已查证事实；未验证�
 - 仅作为设备证据；Perpetua 树（Linux 7.4.0，`perpetua/v7.4`）不引入 OOT/vendor/文本
   include/`of_machine_is_compatible`/`module_param` 使能硬件。
 
-## 当前 Perpetua 进度（`cezanne` 分支，HEAD `869b35155`，本地未 push）
+## 当前 Perpetua 进度（`cezanne` 分支，HEAD `c41db79f6`，本地未 push）
 
-基于 `perpetua/v7.4`（`bdc940b88`），已集成 58 个本地提交（全部位于
+基于 `perpetua/v7.4`（`bdc940b88`），已集成 73 个本地提交（全部位于
 `origin/perpetua/v7.4` 之上、未 push；分支未设 upstream；主工作树干净）：
 
 | 提交集 | 数量 | 内容 |
@@ -61,15 +61,26 @@ compatible `mediatek,MT6885`）。本文件只记录已查证事实；未验证�
 | J10 面板驱动 | 3 | binding `xiaomi,j10-38-08-0a` → `panel-xiaomi-j10-38-08-0a.c`（bridge/DSC/backlight/HBM/doze/idle/color）+ Kconfig/Makefile + `include/drm/mtk_drm.h` → config |
 | simplefb 保留内存修复 | 1 | `/chosen` 添加 `ranges`、`reserved-memory/framebuffer@7ae10000`（0x1df0000, no-map） |
 | DSI 命令模式 kick 控制台 | 5 | kick binding → `mtk-dsi-cmd-kick` 驱动（60/120Hz/TE/双 pipe 翻转/RDMA golden/stuck recovery/backlight）+ header/Kconfig/Makefile → `drm_sysfb` 更新钩子 → board `lk_kick` 节点 → config（DRM_SIMPLEDRM=y、FB_SIMPLE=n、MTK_DSI_CMD_KICK=y） |
+| 显示平台支撑（0022） | 4 | mmsys/mutex binding 兼容 → mm clocks 55 gates → DISP power domain（ID 9）→ mt6885 mmsys/mutex 路由+kick 共享映射 |
+| DRM cmd-mode 核心（0023 + 额外 binding） | 3 | `mtk_mutex_clear_mods()` → DSI binding mt6885 → `mtk_crtc/ddp/rdma/dsi/drm_drv` MT6885 单 pipe cmd-mode+DSC（RDMA cmd-mode FIFO、TE/DSI frame trigger、DSC 真配置、bind defer） |
+| 显示 DTS/bindings | 3 | 显示组件/DSI PHY/RDMA/panel bindings → SoC 单 pipe 显示节点 → board 启用显示 + mt6359_vibr + J10 panel 节点 |
+| 面板核心回调/内置 config（0031/0034/0065/0066） | 2 | output gain/CTM、DSI idle refresh、cmd-mode HS/EXT_TE 时序、frame-start flip、DIRTYFB、DSI connected/HS gating；`DRM_MEDIATEK=y` 等内置 |
+| 双 pipe 120Hz（0024） | 3 | mmsys dual-pipe 路由/mutex → MT6885 DRM 双 pipe 拆分/合成（缺失回退单 pipe）→ DTS pipe1 节点与 aliases |
 
 - 离线验证（各提交集均执行）：`devices/config cezanne`、`Image dtbs`（增量）无新增
   warning/error；`devices/check cezanne /dev/shm/perpetua-build/cezanne bdc940b88`
   EXIT=0（含 dt-schema、handoff identity；例外记录于 `devices/cezanne/dt-schema.known`）；
   `scripts/checkpatch.pl` 除新文件 `FILE_PATH_CHANGES` 外 0 error/warning。
 - 最新构建产物：`/dev/shm/perpetua-build/cezanne/arch/arm64/boot/Image`（当前 HEAD
-  含 Panfrost+touch+panel+kick console）、`mt6885-xiaomi-cezanne.dtb`；已生成备用测试
-  镜像 `/home/jiannlee22/Project/linux/build-perpetua/perpetua-p0-boot-builtin-gpu-touch-kick.img`
-  SHA-256 `22984e8931f0569f96db5cc509df75046e26414b2c2ea8412d9dbe595f0ecce8`（尚未刷入）。
+  SHA-256 `9fc4b75f041a868ebb1dab4183f68ff750f4e1020f5aa2c28c9e2cd7087bfad7`，含
+  Panfrost+touch+panel+mtk-drm 单/双 pipe + kick console 回退），`mt6885-xiaomi-cezanne.dtb`。
+  备用测试镜像（均未刷入）：
+  - `build-perpetua/perpetua-p0-boot-builtin-gpu-touch-kick.img`
+    SHA-256 `22984e8931f0569f96db5cc509df75046e26414b2c2ea8412d9dbe595f0ecce8`（显示核心前，含 kick console）
+  - `build-perpetua/perpetua-p0-boot-builtin-display.img`
+    SHA-256 `90a485a66df176dd7b0d0ab1c0ba9f5a403b32e8d9c9616966ca933a78ca6936`（单 pipe 显示核心）
+  - `build-perpetua/perpetua-p0-boot-builtin-display-dual.img`
+    SHA-256 `9924aef3619ea6ff95cd5e6328b0de7b6e48f87f052d23b91d8f8e8d6c523c32`（最新，单+双 pipe）
 - 已验证（离线）：构建/检查/交接链路；上述所有离线提交。**尚未在真机验证 Panfrost、
   GT9896、J10 面板、kick/simpledrm 控制台**（设备当前不在线，见下）。
 
@@ -107,13 +118,17 @@ compatible `mediatek,MT6885`）。本文件只记录已查证事实；未验证�
   `0021–0034/0065/0066` 也是经典 mediatek-drm cmd-mode + DSI + DSC 路线。**决定沿用
   经典 mediatek-drm，不采用 mtk-dpu**。
 - 已落地轻量阶段：`mtk-dsi-cmd-kick` + DRM `simpledrm` + `/chosen/simple-framebuffer`
-  （保留 LK 的 DSI 命令模式管线并由 simpledrm fbcon 更新触发帧），目标先点亮启动日志/
-  控制台；需真机验证 `/dev/fb0` 与屏幕输出。
-- 已单独验收 J10 面板驱动（`panel-xiaomi-j10-38-08-0a.c` + binding），依赖后续
-  DSI host 节点/显示核心；当前 DTS 尚未接 DSI host 与 panel 节点（面板驱动仅编译进 Image）。
-- 待移植（大块）：显示平台（`0022` mm clocks/mmsys/mutex/disp PD）与经典 mediatek-drm
-  MT6885 cmd-mode/DSI/DSC 核心（`0023` 及后续 `0024–0031/0034/0065/0066`），以及对应
-  dtsi 显示节点；移植时跳过 `0023` 中的面板文件（已单独存在）。
+  （保留 LK 的 DSI 命令模式管线并由 simpledrm fbcon 更新触发帧），作为 mtk-drm 未接管时的
+  启动控制台回退；需真机验证 `/dev/fb0` 与屏幕输出。
+- 已落地完整经典 mediatek-drm 单 pipe（0022/0023/0031 核心/0034/0065 DSI/0066）与
+  双 pipe 120Hz（0024）移植：mm clocks、mmsys/mutex、DISP power domain、OVL/RDMA/COLOR/
+  CCORR/AAL/GAMMA/POSTMASK/DITHER/DSC/DSI + MIPI-TX D-PHY，J10 面板已接入 DSI0 + panel
+  节点，`DRM_MEDIATEK/MTK_MMSYS/MTK_CMDQ/PHY_MTK_MIPI_DSI=y` 内置；显示组件按无 GCE/
+  IOMMU/SMI 最小方案（larbs 保持 bypass、CMA 缓冲），双 pipe 组件缺失时驱动回退单 pipe。
+- 显示离线上电链路尚未真机验证；`0025/0026/0027`（suspend/display power-off bus
+  protection/IOMMU-TE）、`0029/0030`（HDR/10bit）未移植，P0 屏幕点亮验证后按需补。
+- 已单独验收 J10 面板驱动（`panel-xiaomi-j10-38-08-0a.c` + binding）；DTS 已接 DSI0/
+  panel，面板 preferred 为 120Hz（走双 pipe）。
 
 ## 自动返回 fastboot 调查（未成功，注意当前设备状态）
 
