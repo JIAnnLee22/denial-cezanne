@@ -43,9 +43,9 @@ compatible `mediatek,MT6885`）。本文件只记录已查证事实；未验证�
 - 仅作为设备证据；Perpetua 树（Linux 7.4.0，`perpetua/v7.4`）不引入 OOT/vendor/文本
   include/`of_machine_is_compatible`/`module_param` 使能硬件。
 
-## 当前 Perpetua 进度（`cezanne` 分支，HEAD `c41db79f6`，本地未 push）
+## 当前 Perpetua 进度（`cezanne` 分支，HEAD `ee616a322`，本地未 push）
 
-基于 `perpetua/v7.4`（`bdc940b88`），已集成 73 个本地提交（全部位于
+基于 `perpetua/v7.4`（`bdc940b88`），已集成 75 个本地提交（全部位于
 `origin/perpetua/v7.4` 之上、未 push；分支未设 upstream；主工作树干净）：
 
 | 提交集 | 数量 | 内容 |
@@ -66,21 +66,26 @@ compatible `mediatek,MT6885`）。本文件只记录已查证事实；未验证�
 | 显示 DTS/bindings | 3 | 显示组件/DSI PHY/RDMA/panel bindings → SoC 单 pipe 显示节点 → board 启用显示 + mt6359_vibr + J10 panel 节点 |
 | 面板核心回调/内置 config（0031/0034/0065/0066） | 2 | output gain/CTM、DSI idle refresh、cmd-mode HS/EXT_TE 时序、frame-start flip、DIRTYFB、DSI connected/HS gating；`DRM_MEDIATEK=y` 等内置 |
 | 双 pipe 120Hz（0024） | 3 | mmsys dual-pipe 路由/mutex → MT6885 DRM 双 pipe 拆分/合成（缺失回退单 pipe）→ DTS pipe1 节点与 aliases |
+| PMIC 子节点 | 2 | board dts 增加 MT6359 RTC（1968 epoch）、power key、AUXADC 节点 → config `RTC_DRV_MT6397=y` |
 
 - 离线验证（各提交集均执行）：`devices/config cezanne`、`Image dtbs`（增量）无新增
   warning/error；`devices/check cezanne /dev/shm/perpetua-build/cezanne bdc940b88`
   EXIT=0（含 dt-schema、handoff identity；例外记录于 `devices/cezanne/dt-schema.known`）；
   `scripts/checkpatch.pl` 除新文件 `FILE_PATH_CHANGES` 外 0 error/warning。
 - 最新构建产物：`/dev/shm/perpetua-build/cezanne/arch/arm64/boot/Image`（当前 HEAD
-  SHA-256 `9fc4b75f041a868ebb1dab4183f68ff750f4e1020f5aa2c28c9e2cd7087bfad7`，含
-  Panfrost+touch+panel+mtk-drm 单/双 pipe + kick console 回退），`mt6885-xiaomi-cezanne.dtb`。
+  SHA-256 `f6587c46fcde16b2f47829cdeb0f6ce2394e51d19f4f2c9316541994bc23e4ae`，含
+  Panfrost+touch+panel+mtk-drm 单/双 pipe + kick console 回退 + RTC/keys/AUXADC），
+  `mt6885-xiaomi-cezanne.dtb`；`devices/handoff/test` 本机 fixture 返回 0
+  （`ready: the kernel boots its built-in tree`）。
   备用测试镜像（均未刷入）：
   - `build-perpetua/perpetua-p0-boot-builtin-gpu-touch-kick.img`
     SHA-256 `22984e8931f0569f96db5cc509df75046e26414b2c2ea8412d9dbe595f0ecce8`（显示核心前，含 kick console）
   - `build-perpetua/perpetua-p0-boot-builtin-display.img`
     SHA-256 `90a485a66df176dd7b0d0ab1c0ba9f5a403b32e8d9c9616966ca933a78ca6936`（单 pipe 显示核心）
   - `build-perpetua/perpetua-p0-boot-builtin-display-dual.img`
-    SHA-256 `9924aef3619ea6ff95cd5e6328b0de7b6e48f87f052d23b91d8f8e8d6c523c32`（最新，单+双 pipe）
+    SHA-256 `9924aef3619ea6ff95cd5e6328b0de7b6e48f87f052d23b91d8f8e8d6c523c32`（单+双 pipe）
+  - `build-perpetua/perpetua-p0-boot-builtin-display-pmic.img`
+    SHA-256 `1e748ee1effa3b37e177d9dc513d4c6b4851e8ce7332203444032f858e6e55de`（最新，含双 pipe+RTC/keys/AUXADC）
 - 已验证（离线）：构建/检查/交接链路；上述所有离线提交。**尚未在真机验证 Panfrost、
   GT9896、J10 面板、kick/simpledrm 控制台**（设备当前不在线，见下）。
 
