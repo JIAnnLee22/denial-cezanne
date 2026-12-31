@@ -1,30 +1,26 @@
 # AGENTS.md — denial-cezanne / Redmi K30 Ultra 协作规范
 
 本仓库负责 Redmi K30 Ultra（cezanne，MT6885/MT6889）的 Denial 用户态、NixOS 集成与设备测试流水线。
-内核、DT、OOT 驱动、boot shim/mkboot 代码位于独立仓库
-`JIAnnLee22/cezanne-linux-port`（本仓库 `src/cezanne-linux-port` 是只读锁定副本），不要在
-`denial-cezanne` 里直接改内核源码/补丁。
+内核与 DT 在各路线的独立仓库维护，不要在 `denial-cezanne` 里直接改内核源码/补丁。
 
 ## 1. 当前路线与硬边界
 
-- **当前运行路线 A**：`cezanne-linux-port` 的 Linux `7.3.1-cezanne33`（cezanne 补丁 + OOT 驱动）
-  + Arch/Denial 用户态与 NixOS 测试集成。**不是** `denialwm/linux-perpetua`，也没有 MT6885 的
-  Perpetua DTS/config/驱动适配。
-- **`src/linux-perpetua` 只是锁定参考**（`perpetua/v7.3`，commit `18f06e5`，基线 Linux 7.3.10），
-  用于路线 B 评估，不得声称当前已有 Perpetua 支持。`src/phonewave`、`src/denial` 同样是锁定参考。
-- 路线 B 工作副本：已 fork `git@github.com:JIAnnLee22/linux-perpetua.git`，当前 fork/上游
-  发布分支为 **`perpetua/v7.4`**（`bdc940b`，基线 Linux 7.4.0）；本地工作树在
-  `/home/jiannlee22/Project/linux/linux-perpetua`（`upstream` 指向 `denialwm/linux-perpetua`,
-  开发分支 `cezanne`）。PR 目标分支应为 `perpetua/v7.4`，不是旧的 `perpetua/v7.3`。
-  下面的工作量估算最初按 v7.3/7.3.10 盘点，动工前需按 v7.4.0 基线复核。
-- **设备写入必须单独授权**：不要擅自 `fastboot flash`、刷 boot/recovery/misc/userdata/super、
+- **路线 B（活跃适配）**：`../linux-perpetua` 的 `cezanne` 分支已在真机启动 Denial 桌面，
+  **尚不能宣称日用或 PR 就绪**（证据与验收见 §3）。fork 为 `JIAnnLee22/linux-perpetua`，
+  PR 目标为 `denialwm/linux-perpetua` 的 `perpetua/v7.4`。
+- **路线 A（对照）**：`JIAnnLee22/cezanne-linux-port` 的 `7.3.1-cezanne33`（补丁、OOT 驱动、
+  boot shim/mkboot）配合 Arch/Denial 与 NixOS 测试。按镜像核对内核和模块来源，不能假定所有
+  NixOS 镜像均已切换到 B。
+- **`src/*` 是只读锁定副本**：`src/linux-perpetua` 仍是 `perpetua/v7.3`（`18f06e5`，Linux
+  7.3.10），不代表 B 的进度；`src/cezanne-linux-port`、`src/phonewave`、`src/denial` 同样只读。
+- **设备写入必须单独授权**：不要擅自刷写 boot/recovery/misc/userdata/super、
   改分区/槽位、关闭校验或重启手机来跳过验证。原厂备份在 `stock/`（`boot.img`、
   `recovery-stock.img`、`misc-stock.img`），测试前确认恢复路径；`build/nixos-test/build-boot-image.sh`
   生成的 boot 槽镜像带 MIUI 回退（CHOOSER=1）。
 - **当前 NixOS 真机测试是 RAM rootfs**：靠 boot/recovery 镜像的 push initrd 接收
   `artifacts/nixos-rootfs-cezanne.tar.zst` 后 `switch_root`；rootfs 重启即丢。重启后若停在
   initrd，需要宿主 `bash build/nixos-test/push-rootfs.sh`。
-- **调制解调必须 boot 槽启动**：recovery 槽 lk 不加载/校验 `md1img`，`cezanne_ccci` 会报
+- **调制解调器验收必须从 boot 槽启动**：recovery 槽 lk 不加载/校验 `md1img`，路线 A 的 `cezanne_ccci` 会报
   `MD boot ROM did not pass`；boot 槽镜像正常启动才能得到 `boot ROM pass` 和 `modem state ready`。
 - **禁止提交**原厂固件/校准 blob、`artifacts/`、`stock/`、rootfs、日志、密钥、设备唯一标识；
   这些都在 `.gitignore` 中。`manifest.lock` 只记录可公开的固定版本和哈希。
@@ -42,10 +38,11 @@
 - NVRAM 从 `nvdata`/`nvcfg`/`protect1`/`protect2` 只读复制到 `/var/lib/cezanne-modem`；脚本在已有
   NVRAM 时返回 0（避免 persistent root 上 oneshot 失败）。`cezanne-modemd` 的 firmware 路径已改为
   `/run/current-system/firmware/mediatek/cezanne/`。
-- 已知限制：ModemManager 能识别 modem（plugin `mtk-ccmni`、IMEI/固件可读），但 SIM 冷启动可能
+- **路线 A 历史限制**（路线 B 端口及验收见 §3）：ModemManager 能识别 modem（`mtk-ccmni` 插件，
+  IMEI/固件可读），但 SIM 冷启动可能
   报 `sim-missing`（上游 `HARDWARE.md` 已记录需重新插拔 SIM）；无 SIM 时 MD 可能进入
   `exception`。未完成移动数据/SMS/通话实测，不要声称蜂窝数据已验证。
-- 验证态：boot 槽启动日志应出现 `cezanne-ccci: boot ROM pass`、`modem state handshake/ready`，
+- 路线 A 验证态：boot 槽启动日志应出现 `cezanne-ccci: boot ROM pass`、`modem state handshake/ready`，
   `/dev/wwan0at0`、`/run/cezanne-modem/at-ready`、`wwan0` 存在。
 
 ### 相机（路线 A：Snapshot fork + libcamera-cezanne）
@@ -113,11 +110,15 @@ bash build/nixos-test/build-boot-image.sh
 - 真机测试/重启/刷写前确认授权与恢复路径；当前测试机的 SIM/外设状态可能变化，验证前用 SSH
   实测，不要依赖旧结论。
 
-## 3. 切换到 `denialwm/linux-perpetua` 的规范与工作量（路线 B）
+## 3. `linux-perpetua` 移植评审（路线 B）
 
-目标仓库：`https://github.com/denialwm/linux-perpetua`，当前 release 分支为
-**`perpetua/v7.4`**（基线 **Linux 7.4.0**）；本地锁定参考 `src/linux-perpetua` 仍是旧的
-`perpetua/v7.3`（Linux 7.3.10）。当前树 **0 处 mt6885 适配**。
+**已过真机桌面 bring-up，当前优先复现基线和验证无线、蜂窝业务。** 日用可靠性和上游交付
+需要分别验收。本次只读评审未上机，以下是固定快照：
+
+- `denial-cezanne`：`cba75a9`；`../linux-perpetua`：本地 `origin/perpetua/v7.4`（Linux 7.4.0，
+  `bdc940b88`）到 `cezanne`（`a79b197e1`）共 145 个提交。分支无跟踪，这不是未推送数（见 §4）。
+- 主工作区 `docs/perpetua-cezanne-record.md` 的本地未提交内容记至 fix19；`../build-perpetua/`
+  有 fix20–25 镜像，不代表已验收。不能把旧版真机成功或失败外推到当前快照。
 
 ### 3.1 Perpetua 项目规范（必须遵守）
 
@@ -147,44 +148,48 @@ bash build/nixos-test/build-boot-image.sh
   charging/battery/sensors/thermal/suspend/modem/camera，标注 works/partly/not）和 Step 0
   `record.md`（恢复路径、分区备份、boot 解包、stock FDT、参考内核 pin）。
 
-### 3.2 cezanne 差距总账
+### 3.2 移植进度与证据边界
 
-- `cezanne-linux-port`：**84 个 in-tree 补丁约 2.3 万行**（基线 7.3.1）、**OOT 驱动约 10 万行**
-  （connectivity 4.1 万、fingerprint 1.5 万、vdec 1.5 万、scp 1.2 万、camera 7.3k、venc 2.5k、
-  modem-ccci 2.8k、apu 1.8k 等）、**DT 约 4.7k 行**；Perpetua 基线 7.3.10 且零 mt6885 适配。
-- 基线差异：v7.3 (7.3.10) → v7.4 (7.4.0) 只需关注 7.3→7.4 的上游变化；上述 84 补丁/
-  10 万行 OOT/4.7k DT 的数字来自 7.3.1 移植，迁到 7.4 时 rebase 成本需额外评估。
-- 最接近的复用模板：**MT6877（pissarro/ivan）**：clock/pinctrl/pmdomain/LVTS/SVS 数据表、
-  GT9896、MT6359、CS35L41、AW8697、Panfrost（G77/G68 同为 Valhall v9 JM）；MT6897/tb373fu
-  作 `mediatek-lk` 参考。cezanne 当前显示走**经典 `mediatek-drm` cmd-mode**，而 Perpetua 的
-  MTK 手机线用 `mediatek-dpu`，显示路线必须尽早定，且这是 P0 最大单项。
+内核已有 `devices/cezanne/{device,kernel.config,dt-schema.known}`（`boot=android-v2`）、
+`arch/arm64/configs/mt6885.config` 和 `arch/arm64/boot/dts/mediatek/` 下的 `mt6885.dtsi`、
+`mt6885-xiaomi-cezanne.dts`，启动采用内置 DTB + FDT handoff。
 
-### 3.3 工作量估算（资深 MediaTek 内核工程师，已授权真机验证循环）
+| 子系统 | 已有证据 | 尚不能确认 |
+|---|---|---|
+| 启动与桌面 | 历史真机：NixOS RAM rootfs、SSH、Denial；经典 `mediatek-drm` cmd-mode 双 pipe 点亮 J10，背光、GT9896 触摸可用，Panfrost probe | GPU 性能、长期稳定性 |
+| 平台与供电 | 历史真机：UFS、CPU DVFS/SVS、USB/TCPC、基础充电与 gauge | 热保护、快充、休眠恢复 |
+| MT6635 无线 | fix16–19：BT `hci0` UP，Wi-Fi 有 `phy1`/`wlan0`，当时未扫出网络 | Wi-Fi 联网、BT 配对重连 |
+| 蜂窝 | fix15：`mtk_ccci` 在 MT6885 上完成 probe、BROM、HS1/HS2 | SIM 冷启动、数据、短信、通话 |
+| 音频与系统集成 | AFE/MT6359 + 双 CS35L41 与 NixOS 模块已接线；音频、持久化 rootfs 均仅有离线证据 | 实机播录、持久化启动与回退；Phonewave `device.toml`/tail 尚未闭环 |
+| 其他外设 | SCP 传感器、相机 ISP6S/seninf、指纹/TEE、APU、编解码缺少 B 实机验收证据 | §2 路线 A 的 Snapshot 首帧不计入 B |
 
-| 阶段 | 内容 | 人日 |
-|---|---|---:|
-| **P0** | 7.3.1→7.3.10 rebase、clock/pinctrl/pmdomain/thermal/SVS、CPU DVFS/cpuidle、IOMMU/SMI、DT/bindings、显示 DRM+DSI+J10、Panfrost、GT9896 触摸、USB/TCPC、充电/battery、boot/FDT handoff/config fragments | **50–70**（单人 10–14 周） |
-| **P1** | AFE 音频 + MT6359/双 CS35L41 机器驱动、mtk_ccci 并入 MT6885、NFC/IR、外设收尾 | **20–30** |
-| **P2** | Camera（ISP6S/seninf）、指纹/TEE、SCP 传感器、APU/vdec/venc、popup/led 等 | **60–120**（可拆分、大量可无限后置） |
-| **阻塞项** | MT6635 CONNAC2 Wi-Fi/BT（无 in-tree 驱动）：按规范重写增加 **40–80**；若允许 vendor/OOT 例外另算 | **+40–80** |
-| **总计** | | **约 130–300 人日；单人 6–12 个月，2–3 人并行 3–6 个月** |
+### 3.3 改进优先级与验收条件
 
-### 3.4 关键风险与建议顺序
+- **P0 可复现**：逐次记录内核与用户态提交、kernel/rootfs/启动镜像哈希，脱敏日志仅本地留存。
+  按 §1 确认授权与恢复路径后，用同一组产物回归冷启动、SSH、桌面、触摸和 USB，再逐项验证业务。
+- **P0 Wi-Fi/BT**：DTS 的 `firmware-name` 为 `mediatek/cezanne-wifi-nvram.bin`；
+  `mt76/mt7921/soc.c` 中 CLC 先于 host NVRAM，涉及分片与统一命令。`nixos/modules/cezanne.nix`
+  已转为 `mt7921-soc`/`btmtksoc` 绑定。核对从 `nvdata` 只读提取的校准数据是否在绑定前到达
+  固件路径，确保导入、加载和命令失败可定位；不能仅凭旧扫描结果判定根因。验 Wi-Fi 扫描、关联、
+  取址、双向传输；验 BT 地址跨重启稳定、配对与重连，不记录地址值。
+- **P0 蜂窝**：CCCI 端口与 sysfs、`nixos/packages/cezanne-modem.nix` 和 udev 已适配。逐段验
+  boot 槽 modem ready → `/dev/wwan0at0` → `/run/cezanne-modem/at-ready` → ModemManager 冷启动
+  无需重新插拔即可识别 SIM → 建立 bearer 并通过 `ccmni0` 双向传输。另列两项：短信收发；
+  通话呼入、呼出及双向语音。握手或端口出现不能替代业务验收。
+- **P1 音频与传感器**：核对 DSP 固件加载和 UCM 路由，分别验证双扬声器播放与麦克风录音；
+  验证 SCP 传感器校准、轴向、采样和唤醒后恢复。
+- **P1 稳定性**：多轮休眠唤醒后复核显示、触摸、网络及待机耗电；核对供电切换、gauge 读数和
+  热限流。bq25970 直充、xmusb350 QC/协议须保守验证，保留原厂保护策略，不得跳过热安全或
+  电池验证。持久化 rootfs 要验证重启后数据保留、启动失败时可回退至已知可用环境。
+- **P2 后置**：相机先验 ISP6S/seninf 媒体拓扑与首帧；指纹/TEE、APU、vdec/venc 分项提供
+  实机证据，不以路线 A 的 OOT 模块或寄存器 replay 表代替 in-tree 实现。
 
-1. 先做 **P0 spike（1–2 周）**：`devices/cezanne`、`mt6885.dtsi` + clock/pinctrl/pmdomain
-   fragments + `fdt-handoff` boot 验证，验证 Perpetua 构建/检查链路；显示路线（经典 DRM 还是 DPU）
-   尽早决策。
-2. **MT6635 Wi-Fi/BT 是规范硬阻塞**：无 mainline/in-tree 驱动；建议 P1 先用 USB 网络/RNDIS
-   过渡，Wi-Fi/BT/GNSS/FM 单独立项，否则总工期不可控。
-3. **Camera/SCP/APU/vcodec 后置**：camsv replay 表来自 MIUI 寄存器 dump，SCP/APU 与 Perpetua
-   现有 remoteproc/vcodec 架构异构；不要把它们算进 P0 里程碑。
-4. **需提前裁决的规范冲突**：Panfrost 0080–0082 GPU id 伪装/私有 uAPI、fw-reclaim 改 DT
-   reserved-memory、mtk-dsi-cmd-kick、replay 表等，在 Perpetua 规范下要么重写、要么剔除、
-   要么放独立实验分支；不要偷偷把 OOT/vendor 代码带进 in-tree。
-5. **充电 hazard 类验证周期长**：bq25970 直充、xmusb350 QC/协议、gauge 与热保护必须保守验证，
-   保留原厂保护策略，不能跳过热安全/电池验证。
-6. **模组代差**：Perpetua `mtk_ccci` 目前只有 MT6877 数据，DL/DPMAIF/CCIF 与 MT6885 存在代差；
-   SIM 冷启动在 cezanne 上已知未完全解决。
+### 3.4 独立交付门禁（待复核）
+
+按 §3.1、`.github/CONTRIBUTING.md` 和 `devices/README` 在候选提交上复跑构建、检查、handoff
+与打包自校验。handoff fixture 的内核区间仍是临时值，须经授权据真机 `/proc/iomem` 校正后
+重跑断言。补齐 Phonewave 设备配置、tail 与服务，清理实验痕迹，按 §4 逐提交审核历史，附上
+Step 0 记录与功能矩阵；桌面启动或生成镜像均不能替代这些门禁。
 
 ## 4. 提交与推送规范
 
@@ -197,6 +202,8 @@ bash build/nixos-test/build-boot-image.sh
   dtsi → bindings/drivers → 板级 dts → config fragments）、标题前缀、`checkpatch.pl`、禁止
   OOT/vendor/`of_machine_is_compatible`/文本 include/module_param 使能硬件、PR 描述所需证据与
   AI 模型声明等。
+- **无跟踪分支**：显式指定审核基线（本次内核快照 `base=bdc940b88`），使用 `git log "$base"..HEAD`
+  和 `git diff "$base"..HEAD` 审核整组移植；另核对实际推送目标的远端引用，确认哪些提交尚未推送。
 - **不合格的未 push 提交必须重写**：若审核发现不符合规范，用 `git rebase -i`、`git commit
   --amend` 或重新拆分/合并提交并改写提交信息，符合规范后再 push；不要用额外 commit 叠在未
   push 历史上修补。已 push 的提交不要随意重写（除非已与上游明确协调）。
