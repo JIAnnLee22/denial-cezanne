@@ -35,6 +35,7 @@ in
   cezanne.firmwarePackage = lib.mkForce cezanneFirmware;
   cezanne.wifi.enable = lib.mkForce true;
   cezanne.bluetooth.enable = lib.mkForce true;
+  cezanne.audio.enable = lib.mkForce true;
   networking.networkmanager.enable = lib.mkForce true;
   networking.useDHCP = lib.mkForce false;
   networking.dhcpcd.enable = lib.mkForce false;
