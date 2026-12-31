@@ -120,6 +120,26 @@ compatible `mediatek,MT6885`）。本文件只记录已查证事实；未验证�
   （面板曲线）成功，`systemd-backlight@backlight:1400e000.dsi.0` active (exited, status=0)，
   failed 服务降为 4 项（fp/tee/wifi/wpa_supplicant）。fix10 SHA
   `15007e35fd05894dc1b3834a03ea8abe66ffaa6a50f1c07ff6a0b8fadba6654e`。
+- **音频内核 P0 已离线完成（fix11，内核 HEAD `9b5b72b1d`，未真机验证）**：
+  6 个提交——dt-bindings/driver 分离：AFE `mediatek,mt6885-audio` + optional_reset、
+  mt8192 machine 新增 `mediatek,mt6885-mt6359-cs35l41-sound` 卡、CS35L41 legacy CSPL
+  pause/resume 与 `cirrus,dsp-start-on-pll-lock`；SoC dtsi 新增 i2c6/i2c7/audsys/afe；
+  board 新增 MT6359 codec、vaud18、双 CS35L41（0x40/0x41，共享 GPIO30 reset）、音频
+  pinctrl 与 sound 卡（不含耳机/FSA4480/通话）；config 新增 `CONFIG_SOUND=y`、`SND`、
+  `SND_SOC_MT8192`、machine、`MT6359`、`CS35L41_I2C`、`I2C_MT65XX`。
+  离线验证：`devices/config`、`Image modules dtbs`、`devices/check bdc940b88` EXIT=0、
+  checkpatch 0 error/warning。fix11 镜像 SHA
+  `66c117618153e0b21bd0c7515a2afbd714dd98c1ef1103b6f09e2b4e3ee1f604`（待真机验证；
+  CS35L41 DSP 固件/UCM/PipeWire 用户态尚未接入）。
+- **WiFi/BT 调研结论（MT6635/CONNAC2）**：Perpetua 树内 `mtk-consys`/`mt7921/soc`/
+  `btmtksoc` 仅支持 MT6877/MT6897；MT6885 的 CONN_HW_VER=0x20010000、WiFi chip 0x7915
+  (soc3_0)、BT BGF 0x20010000 与 MT6877 不同，不能只加 compatible。已并行启动 in-tree
+  支持任务：conninfra MT6885、BT MT6885、WiFi soc3_0 后端（最小可编译骨架，后续真机
+  验证 WFSYS 上电/固件下载/NVRAM 校准）；路线 A OOT vendor 模块仅作证据，未引入。
+- **持久化 rootfs 离线链路已提交（`71443cb`）**：`make-rootfs-image.sh` 生成
+  LABEL=cezanne-root ext4；`nixos-init` 优先挂载持久化根并回退 RAM 接收；
+  `persistent-test-module.nix`/`expr-persistent.nix`/`build-push-image.sh --persistent`；
+  未写 userdata、未真机验证，写入 userdata 需另行授权。
 - **USB/TCPC 真机已验证（fix9）**：`mt6360-tcpc` 驱动绑定成功，`/sys/class/typec/port0`
   注册，data_role 支持 host/device、power_role 支持 source/sink（当前 sink/device），
   MT6360 charger `online=1 status=Full`；rootfs 推送 4.2GB 成功、sshd 与 denial.service 正常。
