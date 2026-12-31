@@ -289,7 +289,6 @@ in
         ];
         serviceConfig = {
           Type = "simple";
-          ExecStartPre = "${pkgs.kmod}/bin/modprobe cezanne_ccci";
           ExecStart = "${cezanneModem}/bin/cezanne-modemd";
           ExecStopPost = "${modemStopScript}";
           Restart = "on-failure";

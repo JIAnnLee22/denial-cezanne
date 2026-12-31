@@ -17,6 +17,11 @@
     "-Dplugin_mtk_ccmni=enabled"
   ];
 
+  postPatch = (old.postPatch or "") + ''
+    substituteInPlace src/plugins/mtk-ccmni/77-mm-mtk-ccmni.rules \
+      --replace-fail 'DRIVERS=="cezanne-ccci"' 'DRIVERS=="mtk-ccci"'
+  '';
+
   meta = old.meta // {
     description = "ModemManager with the cezanne (MT6885) mtk-ccmni plugin";
     platforms = [ "aarch64-linux" ];
