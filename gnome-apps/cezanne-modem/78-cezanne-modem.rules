@@ -6,3 +6,5 @@
 SUBSYSTEM=="wwan", KERNEL=="wwan0at0", DRIVERS=="cezanne-ccci", ENV{ID_MM_PORT_TYPE_AT_PRIMARY}="1"
 SUBSYSTEM=="wwan", KERNEL=="wwan0at0", DRIVERS=="cezanne-ccci", TEST!="/run/cezanne-modem/at-ready", ENV{ID_MM_DEVICE_IGNORE}="1"
 SUBSYSTEM=="net", DRIVERS=="cezanne-ccci", TEST!="/run/cezanne-modem/at-ready", ENV{ID_MM_DEVICE_IGNORE}="1"
+SUBSYSTEM=="wwan", KERNEL=="wwan0at0", DRIVERS=="cezanne-ccci", TEST=="/run/cezanne-modem/at-ready", ENV{ID_MM_DEVICE_IGNORE}="0"
+SUBSYSTEM=="net", DRIVERS=="cezanne-ccci", TEST=="/run/cezanne-modem/at-ready", ENV{ID_MM_DEVICE_IGNORE}="0"
