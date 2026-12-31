@@ -74,6 +74,7 @@ in
       type = lib.types.listOf lib.types.package;
       default = if pkgs.stdenv.hostPlatform.isAarch64 then [
         (pkgs.callPackage ../packages/denial-apps.nix { })
+        (pkgs.callPackage ../packages/vector5.nix { })
       ] else [ ];
       defaultText = lib.literalExpression
         "[ (pkgs.callPackage ../packages/denial-apps.nix { }) ] on aarch64-linux, [] otherwise";
