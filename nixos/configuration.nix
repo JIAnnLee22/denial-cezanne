@@ -53,7 +53,7 @@
       #!/bin/sh
       # Lightweight cezanne power monitor: battery power, capacity, CPU and temps.
       BAT=/sys/class/power_supply/battery
-      INTERVAL="${1:-1}"
+      INTERVAL="''${1:-1}"
       rd() { [ -r "$1" ] && cat "$1" 2>/dev/null || echo -; }
       zone_temp() {
         for z in /sys/class/thermal/thermal_zone*; do
