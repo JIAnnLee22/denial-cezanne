@@ -2137,7 +2137,8 @@ static int net_links(char ***links)
 			continue;
 		snprintf(path, sizeof(path), "/sys/class/net/%s", e->d_name);
 		real = realpath(path, NULL);
-		if (real && strstr(real, "/cezanne-ccci/")) {
+		if (real && (strstr(real, "/cezanne-ccci/") ||
+			     strstr(real, "/10209000.modem/"))) {
 			*links = realloc(*links, (n + 1) * sizeof(**links));
 			(*links)[n++] = strdup(path);
 		}
