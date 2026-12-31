@@ -21,19 +21,29 @@ let
   '';
   cezanneBtBind = pkgs.writeShellScriptBin "cezanne-bt-bind" ''
     #!/bin/sh
-    if [ ! -e /sys/bus/platform/devices/18800000.bluetooth/driver ]; then
-      echo 18800000.bluetooth > /sys/bus/platform/drivers/btmtksoc/bind || true
+    B=/sys/bus/platform/devices/18800000.bluetooth
+    if [ -e "$B/driver" ]; then
+      echo 18800000.bluetooth > /sys/bus/platform/drivers/btmtksoc/unbind || true
+      sleep 0.2
     fi
-    for i in $(seq 50); do
-      [ -e /sys/class/bluetooth/hci0 ] && break
+    echo 18800000.bluetooth > /sys/bus/platform/drivers/btmtksoc/bind || true
+    for i in $(seq 100); do
+      btmgmt --index 0 info >/dev/null 2>&1 && break
       sleep 0.1
     done
     P=$(mktemp -d)
+    ADDR=
     if mount -o ro /dev/disk/by-partlabel/nvdata "$P" 2>/dev/null; then
       ADDR=$(od -An -tx1 -N6 "$P/APCFG/APRDEB/BT_Addr" | tr -s ' ' | sed 's/^ //; s/ /:/g' | tr a-f A-F)
       umount "$P"
-      rmdir "$P"
-      [ -n "$ADDR" ] && btmgmt --index 0 public-addr "$ADDR" >/dev/null 2>&1 || true
+    fi
+    rmdir "$P" 2>/dev/null || true
+    if [ -n "$ADDR" ]; then
+      btmgmt --index 0 power off >/dev/null 2>&1 || true
+      sleep 0.2
+      btmgmt --index 0 public-addr "$ADDR" >/dev/null 2>&1 || true
+      sleep 0.2
+      btmgmt --index 0 power on >/dev/null 2>&1 || true
     fi
   '';
   cezanneModem = pkgs.callPackage ../packages/cezanne-modem.nix { };
