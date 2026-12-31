@@ -45,7 +45,7 @@
 
 ## 3. 功能需求与目标等级
 
-优先级：P0 = 阶段阻塞项；P1 = 目标移动体验；P2 = 后续扩展。阶段 A、B 各有独立验收门槛。
+优先级（2026-12-31 按 Denial Mobile 必需能力重排）：P0 = Denial Mobile 核心功能/日常使用立即必需；P1 = 完整体验与稳定性高优先；P2 = 后续扩展。阶段 A、B 各有独立验收门槛。
 
 | ID | 需求 | 阶段 | 优先级 | 验收指标 |
 | --- | --- | --- | --- | --- |
@@ -57,14 +57,47 @@
 | REQ-06 | 触摸输入 | A/B | P0 | GT9896 正常识别，通过全屏触摸、滑动、至少双点触摸 |
 | REQ-07 | Denial 桌面 | A/B | P0 | preflight 通过或非阻塞项已解释；启动、应用、旋转、切换与退出均正常 |
 | REQ-08 | 电池保护与温控 | A/B | P0 | 电池状态可读、热区可读并确认保护策略，基础充电安全验证后才长时间运行 |
-| REQ-09 | 存储及网络 | A/B | P1 | UFS、文件系统、Wi-Fi 连接及蓝牙发现；不得破坏原厂数据 |
-| REQ-10 | 音频及振动 | A/B | P1 | 音量可控、播放录音正常、振动反馈，保护及设备校准不失效 |
+| REQ-09 | 存储及网络 | A/B | P0（存储）/ P1（Wi-Fi/BT 阻塞，独立立项） | UFS、文件系统、Wi-Fi 连接及蓝牙发现；不得破坏原厂数据 |
+| REQ-10 | 音频及振动 | A/B | P0（音频）/ P1（振动） | 音量可控、播放录音及通话音频正常、振动反馈，保护及设备校准不失效 |
 | REQ-11 | Vulkan / 120Hz | A/B | P1 | PanVK 枚举并通过基础渲染；60/120Hz 切换后无异常 |
 | REQ-12 | 统一 Perpetua 内核 | B | P0 | MT6885 配置、设备树及必要补丁可通过项目配置和编译检查 |
 | REQ-13 | Phonewave 兼容 | B | P0 | 设备识别、固件挂载、启动/救援逻辑、模块与镜像匹配 |
-| REQ-14 | 睡眠及唤醒 | B | P1 | 循环测试无死机；记录待机电流及未实现节能项目 |
+| REQ-14 | 睡眠及唤醒 | B | P1（高优先） | 循环测试无死机；记录待机电流及未实现节能项目；RTC 唤醒可用 |
 | REQ-15 | Droidloom | B | P2 | Binder 等内核接口满足选定版本，启动 Android 环境及测试应用 |
-| REQ-16 | 通信、指纹、摄像头及马达 | B | P2 | 单项独立验证；未通过功能必须明确禁用，不用于日常依赖 |
+| REQ-16 | 通信（电话/短信/移动数据） | B | P0 | 基带识别、SIM 注册、通话/短信/数据链路及 ModemManager/dmail 可用 |
+| REQ-17 | 传感器（Sensors/自动旋转） | B | P0 | 传感器 hub 启动、校准加载成功，加速度/陀螺/接近/光线数据可用 |
+| REQ-18 | 摄像头（Snapshot/libcamera） | B | P1（高优先） | ISP6S/seninf 与传感器枚举、首帧、拍照/录像在 Denial Camera 可用 |
+| REQ-19 | 指纹及 TEE | B | P1（高优先） | 锁屏指纹解锁与 TEE 服务可用；失败时明确禁用且不阻塞启动 |
+| REQ-20 | 持久化根文件系统与 Phonewave 集成 | B | P0 | rootfs 持久化、固件/校准只读挂载、模块与镜像匹配，不再仅依赖 RAM rootfs |
+| REQ-21 | 背光亮度与显示控制 | B | P0 | 背光 sysfs 可读写，systemd-backlight 不失败，设置应用可调亮度 |
+| REQ-22 | 振动/马达（AW8697） | B | P1 | 触摸/铃声振动可控，evdev/FF 接口可用 |
+| REQ-23 | GNSS/NFC/FM/IR、APU/vcodec 等 | B | P2 | 各项独立立项，不影响 Denial Mobile 核心闭环 |
+
+### 3.1 Denial Mobile 适配优先级（当前执行顺序）
+
+依据：Denial Mobile 默认应用集为 Files、Gallery、Clock、Phone（通话/短信）、Sensors，
+Camera 由 Snapshot 提供（`nixos/packages/denial-apps.nix`、`nixos/modules/cezanne.nix`、
+`docs/nixos-modem-apps.md`）。现有 Perpetua 基线已完成显示/GPU/触摸/Denial 桌面、
+电池充电/温控、RTC/按键/AUXADC、UFS、CPU DVFS/SVS 与 USB/TCPC，因此优先级从“SoC 外设
+完整性”转为“Denial Mobile 应用可用闭环”。
+
+| 优先级 | 项目 | 对应 Denial Mobile 能力 | 状态/阻塞 |
+| --- | --- | --- | --- |
+| P0 立即 | 音频（AFE + MT6359 codec + CS35L41/耳机） | 通话铃声、音乐/视频、麦克风、Phone 通话音频 | Perpetua 未移植；路线 A 补丁 0018/0037/0038 + OOT AFE 参考 |
+| P0 立即 | 基带/通信（mtk_ccci + dmail + ModemManager） | Phone 通话/短信/移动数据 | 已有 NixOS modem 用户态，但 Perpetua 缺 MT6885 CCCI/固件支持，`cezanne-modemd` inactive |
+| P0 立即 | 传感器（SCP sensor hub + 校准/steinerd 或 in-tree IIO） | Sensors 应用、自动旋转 | `cezanne-sensor-cal` 报 `sensor hub not up`；需 SCP/传感器链路 |
+| P0 立即 | 背光亮度与显示控制 | 设置亮度、systemd-backlight | 当前 `systemd-backlight@backlight:panel0-backlight` failed |
+| P0 立即 | 持久化 rootfs + Phonewave 设备集成 | Files/Gallery/设置保存、固件与 NVRAM | 目前 RAM rootfs 推送；需持久化 rootfs/分区与 Phonewave 集成 |
+| P1 高优先 | 摄像头（ISP6S/seninf + Snapshot/libcamera-cezanne） | Camera 应用取景/拍照 | 用户态已打包；Perpetua 缺摄像头内核栈/IOMMU LARB13 |
+| P1 高优先 | Wi-Fi/BT（MT6635/CONNAC2） | 设置 Wi-Fi/蓝牙、通知/网络 | 无 in-tree 驱动，按规范独立立项；当前 `cezanne-wifi`/wpa_supplicant failed，RNDIS 过渡 |
+| P1 高优先 | 睡眠唤醒/s2idle + RTC 唤醒 | Clock 闹钟、日常待机 | 需 0025 suspend、RTC 唤醒、thermal 重编程；当前未验证 |
+| P1 高优先 | 指纹/TEE | 锁屏认证 | `cezanne-tee`/`cezanne-fp-illumination` failed；OOT/vendor 需重写/整合 |
+| P1 | 振动（AW8697）、Vulkan/120Hz | 触感反馈、游戏/高刷 | 马达与 PanVK/120Hz 后续；显示 0026 golden/IOMMU/SMI 仅作为 enabler |
+| P2 | GNSS/NFC/FM/IR、APU/vcodec、Droidloom | 扩展功能 | 不影响 Denial Mobile 核心闭环，后置 |
+
+执行原则：先做 P0 中可独立验证的背光修复与音频/传感器/基带链路，再推进 Camera 与
+持久化 rootfs/Phonewave；Wi-Fi/BT 因无 in-tree 驱动单独并行，不作为其他项前置；
+IOMMU/SMI/display golden 不再单独列为首要任务，按 Camera/电源管理实际依赖补齐。
 
 ## 4. 技术架构
 

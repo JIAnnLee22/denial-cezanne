@@ -111,9 +111,14 @@ compatible `mediatek,MT6885`）。本文件只记录已查证事实；未验证�
   `mali-g77 id 0x9080`、`/dev/dri/card0` 正常；GT9896 probe `firmware 0301001b sensor 1`、
   input1/input2 注册；VTP LDO2 enabled 3.0V；mtk-pmic-keys、mt6359 rtc、AUXADC 节点注册。
   触摸实际滑动手势、Panfrost 实际渲染负载待 rootfs/合成器验证；UFS/MT6360 子节点告警仍存在。
-- 设备当前状态：运行 `fix8-card0` 镜像并已推送 NixOS rootfs（RAM），**已进入 Denial 桌面**
-  （用户目视确认）；SSH root@172.16.42.1 可达，card0=mediatek-drm、card1=Panfrost、
-  renderD128 可用；boot 分区为 fix8 镜像，misc BCB 已清除。
+- 设备当前状态：运行 `fix9-tcpc` 镜像并已重新推送 NixOS rootfs（RAM），`denial.service`
+  与 `sshd` active，**已进入 Denial 桌面**；SSH root@172.16.42.1 可达，card0=mediatek-drm、
+  card1=Panfrost、renderD128 可用；boot 分区为 fix9 镜像，misc BCB 已清除。
+- **USB/TCPC 真机已验证（fix9）**：`mt6360-tcpc` 驱动绑定成功，`/sys/class/typec/port0`
+  注册，data_role 支持 host/device、power_role 支持 source/sink（当前 sink/device），
+  MT6360 charger `online=1 status=Full`；rootfs 推送 4.2GB 成功、sshd 与 denial.service 正常。
+  未接 PD 电源/未测 OTG source 输出，Vendor PD 对端与音频/DP alt-mode 属后续验证。
+  fix9 测试镜像 SHA `f5078ae47ed7781495531cc1c1f77744fe962ee0980a4ea84b4087e0913b41db`。
 - **CPU DVFS/SVS 真机已验证（fix7/fix8）**：cpufreq policies 正常（LL 500–2000MHz，
   L 730–2600MHz，schedutil），energy model domains 创建；SVS 启动因 MCUPM 初期 1.0V
   返回 -EPERM，按 0077 10s 重试后 `probe retry 1 succeeded`，CPU/GPU banks init01/init02
@@ -206,12 +211,36 @@ compatible `mediatek,MT6885`）。本文件只记录已查证事实；未验证�
   且需为设备失联预留物理恢复方案。后续自动 fastboot 需在设备恢复后继续验证（尤其电池
   电量与 `boot-fastboot` 是否真正触发 recovery fastbootd）。
 
-## 未验证/未移植（P0 剩余）
+## Denial Mobile 适配优先级（2026-12-31 重排）
 
-- 真机复验：Panfrost GPU probe/OPP/供电；GT9896 触摸 probe；J10 面板与 kick/simpledrm
-  控制台；simplefb 显存保留修复。
-- 显示核心：经典 mediatek-drm MT6885 cmd-mode/DSI/DSC 平台与 dtsi 节点、面板接入。
-- 其余 P0：MT6360 充电/电池/ADC 节点、CPU DVFS/cpuidle/SVS、IOMMU/SMI、UFS 告警清理、
-  PMIC 子节点告警清理、自动 fastboot 可靠方案。
-- 不在 P0：modem/CCCI、camera、APU、指纹、音频（P1/P2）；MT6635 Wi-Fi/BT（CONNAC2）
-  无 in-tree 驱动，按规范独立立项。
+按 Denial Mobile 默认应用集与 NixOS 服务需求重排（详见 `DENIAL-CEZANNE-REQUIREMENTS.md`
+第 3.1 节）：Denial Mobile 需要 Files（持久化存储）、Gallery、Clock（RTC/闹钟唤醒）、
+Phone（基带通话/短信 + 通话音频）、Sensors（传感器 hub/校准）、Camera（Snapshot +
+libcamera-cezanne）；因此从“SoC 外设清单式 P0”转为“应用可用闭环优先”。
+
+### 已完成（真机验证）
+- 显示栈 + J10 面板点亮、双 pipe/120Hz 配置、卡片顺序 card0=mediatek-drm；
+- Panfrost GPU probe/OPP；GT9896 触摸；MT6360 充电/OTG VBUS + MT6359 gauge；
+- CPU DVFS/cpuhp/SVS；UFS、RTC/keys/AUXADC、USB/TCPC；Denial 桌面、NixOS rootfs 推送与 SSH。
+
+### 当前高优先（按顺序推进）
+1. **背光亮度/显示控制（P0，快速项）**：修复 `systemd-backlight@backlight:panel0-backlight`
+   failed，确认面板背光 sysfs 可读写（设置应用亮度）。
+2. **音频（P0，Denial Mobile 核心）**：AFE + MT6359 codec + 双 CS35L41/耳机（路线 A
+   0018/0037/0038 参考；先播放/录音/铃声，再通话音频与 UCM/PipeWire）。
+3. **传感器（P0）**：SCP sensor hub/校准链路，解决 `cezanne-sensor-cal` 的
+   `sensor hub not up`；提供加速度/陀螺/接近/光线或接入 steinerd/iio-sensor-proxy。
+4. **基带通信（P0）**：Perpetua 的 `mtk_ccci` 接入 MT6885/固件（boot 槽 md1img），
+   配合 NixOS 的 cezanne-modemd/ModemManager/dmail；先 SIM/注册，再短信/通话/数据。
+5. **持久化 rootfs + Phonewave 集成（P0）**：从 RAM rootfs 推进持久化 rootfs、只读
+   固件/校准/NVRAM 挂载与 Phonewave 设备定义；支撑 Files/设置保存/日常使用。
+6. **摄像头（P1 高优先）**：ISP6S/seninf + IOMMU LARB13/相关时钟电源，接 Snapshot/
+   libcamera-cezanne；先传感器枚举与首帧，再拍照/录像。
+7. **Wi-Fi/BT（P1，独立阻塞项）**：MT6635/CONNAC2 无 in-tree 驱动，按规范单独立项；
+   当前用 USB RNDIS 过渡，不作为其他项前置。
+8. **睡眠/唤醒 + RTC 唤醒、指纹/TEE、振动、Vulkan/120Hz（P1）**：按 Denial 日常体验
+   逐项推进；显示 0026 golden/IOMMU/SMI 作为 suspend/camera 的 enabler，不单独前置。
+9. **P2**：GNSS/NFC/FM/IR、APU/vcodec、Droidloom、HDR/10bit 等后置。
+
+仓库交付：未 push 的 97 个 Perpetua 提交仍需按规范审核/整理，属于交付门禁，不阻塞
+Denial Mobile 本机功能迭代；任何真机刷写继续仅限 `boot` 单分区并保留物理恢复路径。
