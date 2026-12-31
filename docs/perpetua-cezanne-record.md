@@ -43,9 +43,9 @@ compatible `mediatek,MT6885`）。本文件只记录已查证事实；未验证�
 - 仅作为设备证据；Perpetua 树（Linux 7.4.0，`perpetua/v7.4`）不引入 OOT/vendor/文本
   include/`of_machine_is_compatible`/`module_param` 使能硬件。
 
-## 当前 Perpetua 进度（`cezanne` 分支，HEAD `c996486cf`，本地未 push）
+## 当前 Perpetua 进度（`cezanne` 分支，HEAD `38328fccb`，本地未 push）
 
-基于 `perpetua/v7.4`（`bdc940b88`），已集成 80 个本地提交（全部位于
+基于 `perpetua/v7.4`（`bdc940b88`），已集成 84 个本地提交（全部位于
 `origin/perpetua/v7.4` 之上、未 push；分支未设 upstream；主工作树干净）：
 
 | 提交集 | 数量 | 内容 |
@@ -68,14 +68,15 @@ compatible `mediatek,MT6885`）。本文件只记录已查证事实；未验证�
 | 双 pipe 120Hz（0024） | 3 | mmsys dual-pipe 路由/mutex → MT6885 DRM 双 pipe 拆分/合成（缺失回退单 pipe）→ DTS pipe1 节点与 aliases |
 | PMIC 子节点 | 2 | board dts 增加 MT6359 RTC（1968 epoch）、power key、AUXADC 节点 → config `RTC_DRV_MT6397=y` |
 | 真机首测修复 | 5 | `drm/mediatek`: TE 中断触发帧（0027）→ DSI shadow/continue/ULPS（0026 DSI）→ mutex clear_mods 移到添加模块之前 → idle workqueue；`regulator: mt6360` 查找 `regulators` 容器节点 |
+| 充电/电池 | 4 | MT6359 fuel gauge binding → 路线 A 0014 gauge 驱动 + MFD cell/config → board MT6360 charger/OTG VBUS + gauge 完整电池 profile + `pmic_adc` label → config `BATTERY_MT6359=y` |
 
 - 离线验证（各提交集均执行）：`devices/config cezanne`、`Image dtbs`（增量）无新增
   warning/error；`devices/check cezanne /dev/shm/perpetua-build/cezanne bdc940b88`
   EXIT=0（含 dt-schema、handoff identity；例外记录于 `devices/cezanne/dt-schema.known`）；
   `scripts/checkpatch.pl` 除新文件 `FILE_PATH_CHANGES` 外 0 error/warning。
 - 最新构建产物：`/dev/shm/perpetua-build/cezanne/arch/arm64/boot/Image`（当前 HEAD
-  SHA-256 `ec3cc36ba19f7b3f1898800065e519d7d243fc07fd9e7e82b170c711a39c2dc2`，含
-  Panfrost+touch+panel+mtk-drm 单/双 pipe + RTC/keys/AUXADC + 真机修复），
+  SHA-256 `fafb12e2ca0f9ea1c9d0d683c41209170943492e5cfb04ce754903aa14d27530`，含
+  Panfrost+touch+panel+mtk-drm 单/双 pipe + RTC/keys/AUXADC + 充电/gauge + 真机修复），
   `mt6885-xiaomi-cezanne.dtb`；`devices/handoff/test` 本机 fixture 返回 0
   （`ready: the kernel boots its built-in tree`）。
   备用测试镜像（均未刷入）：
@@ -92,7 +93,9 @@ compatible `mediatek,MT6885`）。本文件只记录已查证事实；未验证�
   - `build-perpetua/perpetua-p0-boot-builtin-fix2.img`
     SHA-256 `c2c04170e13b5958cc4b9b40637afedcbb817f9a383b7593857a2205a9c592b3`（DSI shadow/continue 修复）
   - `build-perpetua/perpetua-p0-boot-builtin-fix3.img`
-    SHA-256 `20297a7ba2dbcf43fc249d52ecc4861db70ab759b96c041749f1d63b561b4457`（**真机当前运行版本**，DSI mutex 修复、屏幕点亮）
+    SHA-256 `20297a7ba2dbcf43fc249d52ecc4861db70ab759b96c041749f1d63b561b4457`（DSI mutex 修复、屏幕点亮）
+  - `build-perpetua/perpetua-p0-boot-builtin-fix5-chg.img`
+    SHA-256 `8101a919bd78b5b4e9c874ad3b1d15059da8e2cdca96a5f948b42581b32da8eb`（**真机当前运行版本**，含 charger + MT6359 gauge）
 - 已验证（离线）：构建/检查/交接链路；上述所有离线提交。
 - **真机已验证（Perpetua 7.4.0+，最新 #28）**：设备从 fastboot 刷入
   `perpetua-p0-boot-builtin-fix3.img` 后完整启动至 initrd；`NIXOS-INIT` RNDIS 可用，
@@ -102,9 +105,14 @@ compatible `mediatek,MT6885`）。本文件只记录已查证事实；未验证�
   `mali-g77 id 0x9080`、`/dev/dri/card0` 正常；GT9896 probe `firmware 0301001b sensor 1`、
   input1/input2 注册；VTP LDO2 enabled 3.0V；mtk-pmic-keys、mt6359 rtc、AUXADC 节点注册。
   触摸实际滑动手势、Panfrost 实际渲染负载待 rootfs/合成器验证；UFS/MT6360 子节点告警仍存在。
-- 设备当前状态：**已恢复并在线**，运行测试镜像 `fix3` 的 Perpetua initrd（USB `18d1:d003`，
-  RNDIS `172.16.42.1`，44323 shell 可用）；boot 分区为该镜像，misc BCB 已清除。
-  尚未重新进入 fastboot 刷写，需再次测试时再让设备进 fastboot。
+- 设备当前状态：**已恢复并在线**，运行测试镜像 `fix5-chg` 的 Perpetua initrd（USB
+  `18d1:d003`，RNDIS `172.16.42.1`，44323 shell 可用）；boot 分区为该镜像，misc BCB
+  已清除。尚未重新进入 fastboot 刷写，需再次测试时再让设备进 fastboot。
+- **充电/电池真机已验证（fix5-chg，内核 #30）**：`mt6359-gauge` 启动即报告
+  `4283 mV, -4 mA, 28.8 C, 89%`；`/sys/class/power_supply/battery` 有 capacity=89、
+  voltage_now=4283000、current_now=-3051、temp=288、charge_now/charge_full；
+  `/sys/class/power_supply/mt6360-chg.5.auto` online=1、status=Full；显示/Panfrost/
+  GT9896/VTP 保持正常，无 DSI timeout。
 
 ## 真机路线 B（Perpetua）已验证里程碑（仅写 boot 单分区）
 
