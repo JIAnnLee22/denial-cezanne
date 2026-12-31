@@ -43,9 +43,9 @@ compatible `mediatek,MT6885`）。本文件只记录已查证事实；未验证�
 - 仅作为设备证据；Perpetua 树（Linux 7.4.0，`perpetua/v7.4`）不引入 OOT/vendor/文本
   include/`of_machine_is_compatible`/`module_param` 使能硬件。
 
-## 当前 Perpetua 进度（`cezanne` 分支，HEAD `ee616a322`，本地未 push）
+## 当前 Perpetua 进度（`cezanne` 分支，HEAD `c996486cf`，本地未 push）
 
-基于 `perpetua/v7.4`（`bdc940b88`），已集成 75 个本地提交（全部位于
+基于 `perpetua/v7.4`（`bdc940b88`），已集成 80 个本地提交（全部位于
 `origin/perpetua/v7.4` 之上、未 push；分支未设 upstream；主工作树干净）：
 
 | 提交集 | 数量 | 内容 |
@@ -67,14 +67,15 @@ compatible `mediatek,MT6885`）。本文件只记录已查证事实；未验证�
 | 面板核心回调/内置 config（0031/0034/0065/0066） | 2 | output gain/CTM、DSI idle refresh、cmd-mode HS/EXT_TE 时序、frame-start flip、DIRTYFB、DSI connected/HS gating；`DRM_MEDIATEK=y` 等内置 |
 | 双 pipe 120Hz（0024） | 3 | mmsys dual-pipe 路由/mutex → MT6885 DRM 双 pipe 拆分/合成（缺失回退单 pipe）→ DTS pipe1 节点与 aliases |
 | PMIC 子节点 | 2 | board dts 增加 MT6359 RTC（1968 epoch）、power key、AUXADC 节点 → config `RTC_DRV_MT6397=y` |
+| 真机首测修复 | 5 | `drm/mediatek`: TE 中断触发帧（0027）→ DSI shadow/continue/ULPS（0026 DSI）→ mutex clear_mods 移到添加模块之前 → idle workqueue；`regulator: mt6360` 查找 `regulators` 容器节点 |
 
 - 离线验证（各提交集均执行）：`devices/config cezanne`、`Image dtbs`（增量）无新增
   warning/error；`devices/check cezanne /dev/shm/perpetua-build/cezanne bdc940b88`
   EXIT=0（含 dt-schema、handoff identity；例外记录于 `devices/cezanne/dt-schema.known`）；
   `scripts/checkpatch.pl` 除新文件 `FILE_PATH_CHANGES` 外 0 error/warning。
 - 最新构建产物：`/dev/shm/perpetua-build/cezanne/arch/arm64/boot/Image`（当前 HEAD
-  SHA-256 `f6587c46fcde16b2f47829cdeb0f6ce2394e51d19f4f2c9316541994bc23e4ae`，含
-  Panfrost+touch+panel+mtk-drm 单/双 pipe + kick console 回退 + RTC/keys/AUXADC），
+  SHA-256 `ec3cc36ba19f7b3f1898800065e519d7d243fc07fd9e7e82b170c711a39c2dc2`，含
+  Panfrost+touch+panel+mtk-drm 单/双 pipe + RTC/keys/AUXADC + 真机修复），
   `mt6885-xiaomi-cezanne.dtb`；`devices/handoff/test` 本机 fixture 返回 0
   （`ready: the kernel boots its built-in tree`）。
   备用测试镜像（均未刷入）：
@@ -85,9 +86,25 @@ compatible `mediatek,MT6885`）。本文件只记录已查证事实；未验证�
   - `build-perpetua/perpetua-p0-boot-builtin-display-dual.img`
     SHA-256 `9924aef3619ea6ff95cd5e6328b0de7b6e48f87f052d23b91d8f8e8d6c523c32`（单+双 pipe）
   - `build-perpetua/perpetua-p0-boot-builtin-display-pmic.img`
-    SHA-256 `1e748ee1effa3b37e177d9dc513d4c6b4851e8ce7332203444032f858e6e55de`（最新，含双 pipe+RTC/keys/AUXADC）
-- 已验证（离线）：构建/检查/交接链路；上述所有离线提交。**尚未在真机验证 Panfrost、
-  GT9896、J10 面板、kick/simpledrm 控制台**（设备当前不在线，见下）。
+    SHA-256 `1e748ee1effa3b37e177d9dc513d4c6b4851e8ce7332203444032f858e6e55de`（含双 pipe+RTC/keys/AUXADC）
+  - `build-perpetua/perpetua-p0-boot-builtin-fix1.img`
+    SHA-256 `130c48cbc808ed0e60b4f2b9c1c79a6417acb1b94e66e1d8600da25fb4757a5f`（TE 触发 + MT6360 regulator 修复）
+  - `build-perpetua/perpetua-p0-boot-builtin-fix2.img`
+    SHA-256 `c2c04170e13b5958cc4b9b40637afedcbb817f9a383b7593857a2205a9c592b3`（DSI shadow/continue 修复）
+  - `build-perpetua/perpetua-p0-boot-builtin-fix3.img`
+    SHA-256 `20297a7ba2dbcf43fc249d52ecc4861db70ab759b96c041749f1d63b561b4457`（**真机当前运行版本**，DSI mutex 修复、屏幕点亮）
+- 已验证（离线）：构建/检查/交接链路；上述所有离线提交。
+- **真机已验证（Perpetua 7.4.0+，最新 #28）**：设备从 fastboot 刷入
+  `perpetua-p0-boot-builtin-fix3.img` 后完整启动至 initrd；`NIXOS-INIT` RNDIS 可用，
+  `/dev/fb0` 为 `mediatekdrmfb` 1080x2400，`card1-DSI-1` connected/enabled，用户目视确认
+  **屏幕已点亮并显示内容**；mtk-drm 双 pipe（`dual pipe: 8 blocks join at 12`）与 J10
+  面板（`taking over the panel from lk`）正常，无 DSI busy timeout；Panfrost probe
+  `mali-g77 id 0x9080`、`/dev/dri/card0` 正常；GT9896 probe `firmware 0301001b sensor 1`、
+  input1/input2 注册；VTP LDO2 enabled 3.0V；mtk-pmic-keys、mt6359 rtc、AUXADC 节点注册。
+  触摸实际滑动手势、Panfrost 实际渲染负载待 rootfs/合成器验证；UFS/MT6360 子节点告警仍存在。
+- 设备当前状态：**已恢复并在线**，运行测试镜像 `fix3` 的 Perpetua initrd（USB `18d1:d003`，
+  RNDIS `172.16.42.1`，44323 shell 可用）；boot 分区为该镜像，misc BCB 已清除。
+  尚未重新进入 fastboot 刷写，需再次测试时再让设备进 fastboot。
 
 ## 真机路线 B（Perpetua）已验证里程碑（仅写 boot 单分区）
 
@@ -130,8 +147,12 @@ compatible `mediatek,MT6885`）。本文件只记录已查证事实；未验证�
   CCORR/AAL/GAMMA/POSTMASK/DITHER/DSC/DSI + MIPI-TX D-PHY，J10 面板已接入 DSI0 + panel
   节点，`DRM_MEDIATEK/MTK_MMSYS/MTK_CMDQ/PHY_MTK_MIPI_DSI=y` 内置；显示组件按无 GCE/
   IOMMU/SMI 最小方案（larbs 保持 bypass、CMA 缓冲），双 pipe 组件缺失时驱动回退单 pipe。
-- 显示离线上电链路尚未真机验证；`0025/0026/0027`（suspend/display power-off bus
-  protection/IOMMU-TE）、`0029/0030`（HDR/10bit）未移植，P0 屏幕点亮验证后按需补。
+- **显示已真机点亮验证**（HEAD c996486cf，fix3 镜像）：单/双 pipe、J10 面板、DSC、
+  TE 中断帧触发、DSI shadow/MEM_CONTI/ULPS、mutex 模块顺序修复；此前 `dsi wait not busy`
+  timeout 的根因分别是 DSI shadow/continuation 缺失、TE 触发以及 `mtk_mutex_clear_mods()`
+  错放在添加模块之后（清掉了 mutex 模块位）。当前无 DSI 超时，屏幕有显示。
+  尚未移植：`0026` 的 OVL/RDMA/CCORR/COLOR golden settings/power-off bus protection、
+  `0025` suspend、`0027` IOMMU 部分、`0029/0030` HDR/10bit、面板 sysfs 实际验证。
 - 已单独验收 J10 面板驱动（`panel-xiaomi-j10-38-08-0a.c` + binding）；DTS 已接 DSI0/
   panel，面板 preferred 为 120Hz（走双 pipe）。
 
