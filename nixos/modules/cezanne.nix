@@ -13,6 +13,29 @@ let
     (builtins.readFile (base + "/usr/local/bin/cezanne-wifi-up"));
   cezanneBtUp = pkgs.writeShellScriptBin "cezanne-bt-up"
     (builtins.readFile (base + "/usr/local/bin/cezanne-bt-up"));
+  cezanneWifiBind = pkgs.writeShellScriptBin "cezanne-wifi-bind" ''
+    #!/bin/sh
+    if [ ! -e /sys/bus/platform/devices/18000000.wifi/driver ]; then
+      echo 18000000.wifi > /sys/bus/platform/drivers/mt7921-soc/bind || true
+    fi
+  '';
+  cezanneBtBind = pkgs.writeShellScriptBin "cezanne-bt-bind" ''
+    #!/bin/sh
+    if [ ! -e /sys/bus/platform/devices/18800000.bluetooth/driver ]; then
+      echo 18800000.bluetooth > /sys/bus/platform/drivers/btmtksoc/bind || true
+    fi
+    for i in $(seq 50); do
+      [ -e /sys/class/bluetooth/hci0 ] && break
+      sleep 0.1
+    done
+    P=$(mktemp -d)
+    if mount -o ro /dev/disk/by-partlabel/nvdata "$P" 2>/dev/null; then
+      ADDR=$(od -An -tx1 -N6 "$P/APCFG/APRDEB/BT_Addr" | tr -s ' ' | sed 's/^ //; s/ /:/g' | tr a-f A-F)
+      umount "$P"
+      rmdir "$P"
+      [ -n "$ADDR" ] && btmgmt --index 0 public-addr "$ADDR" >/dev/null 2>&1 || true
+    fi
+  '';
   cezanneModem = pkgs.callPackage ../packages/cezanne-modem.nix { };
   modemmanagerCezanne = pkgs.callPackage ../packages/modemmanager-cezanne.nix { };
   libcameraCezanne = pkgs.callPackage ../packages/libcamera-cezanne.nix { };
@@ -33,7 +56,7 @@ let
 
   modemStopScript = pkgs.writeShellScript "cezanne-modem-stop" ''
     if [ "$(${pkgs.systemd}/bin/systemctl is-system-running 2>/dev/null || true)" = "stopping" ]; then
-      echo 0 > /sys/devices/platform/cezanne-ccci/boot || true
+      echo 0 > /sys/devices/platform/soc/10209000.modem/boot || true
     fi
   '';
 
@@ -194,7 +217,7 @@ in
           Type = "oneshot";
           RemainAfterExit = true;
           TimeoutStartSec = "45s";
-          ExecStart = "${cezanneWifiUp}/bin/cezanne-wifi-up";
+          ExecStart = "${cezanneWifiBind}/bin/cezanne-wifi-bind";
         };
       };
     })
@@ -218,7 +241,7 @@ in
           Type = "oneshot";
           RemainAfterExit = true;
           TimeoutStartSec = "30s";
-          ExecStart = "${cezanneBtUp}/bin/cezanne-bt-up";
+          ExecStart = "${cezanneBtBind}/bin/cezanne-bt-bind";
         };
       };
     })

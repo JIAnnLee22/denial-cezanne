@@ -31,7 +31,7 @@ stdenv.mkDerivation {
       --replace-fail '"/usr/lib/firmware/mediatek/cezanne/"' \
         '"/run/current-system/firmware/mediatek/cezanne/"' \
       --replace-fail '"/sys/devices/platform/cezanne-ccci"' \
-        '"/sys/devices/platform/10209000.modem"' \
+        '"/sys/devices/platform/soc/10209000.modem"' \
       --replace-fail '"/sys/module/cezanne_ccci"' \
         '"/sys/bus/platform/drivers/mtk-ccci"'
     substituteInPlace 78-cezanne-modem.rules \
