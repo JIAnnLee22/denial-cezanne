@@ -250,3 +250,37 @@ libcamera-cezanne）；因此从“SoC 外设清单式 P0”转为“应用可�
 
 仓库交付：未 push 的 97 个 Perpetua 提交仍需按规范审核/整理，属于交付门禁，不阻塞
 Denial Mobile 本机功能迭代；任何真机刷写继续仅限 `boot` 单分区并保留物理恢复路径。
+
+## 持久化 rootfs 离线方案（未真机验证，userdata 写入需另行授权）
+
+已将 RAM rootfs 流程扩展为可离线生成、可回退的持久化方案；以下均仅离线实现/检查，
+**未刷写、未写 userdata、未真机验证**：
+
+- `build/nixos-test/nixos-init`：启动探测 `/dev/disk/by-label/cezanne-root`；无 udev 时
+  扫描 `/sys/class/block` 的 ext4 label。命中则 ext4 挂到 `/newroot`，校验
+  `/sbin/init` 与 `/nix/store` 后挂 pseudo-fs 并 `switch_root`；缺失、挂载失败或校验
+  失败均打印 `NIXOS-INIT` 日志并回退现有 44322/44323 RAM 接收流程。保留 misc BCB 清零、
+  USB gadget/RNDIS+ACM、串口日志转发。支持 cmdline `cezanne.rootfs=persistent`（失败仍
+  回退）与 `cezanne.rootfs=ram`（强制 RAM）。
+- `build/nixos-test/make-rootfs-image.sh`：从 `artifacts/nixos-rootfs-cezanne.tar.zst`
+  或解包 rootfs 目录生成 `LABEL=cezanne-root` 的 ext4 镜像，默认输出
+  `artifacts/cezanne-rootfs.ext4`、6G；支持 `--input/--output/--size/--label` 或位置
+  参数。非 root 时用 `unshare -r` 保证镜像内文件属主 0:0；用 `blkid -p` 校验
+  LABEL/TYPE，用 `fsck.ext4 -fn` 校验文件系统；拒绝写块设备。
+- `build/nixos-test/persistent-test-module.nix` + `expr-persistent.nix`：在
+  `test-module.nix` 公共配置上把 `/` 设为 `/dev/disk/by-label/cezanne-root` ext4；原
+  RAM tmpfs 覆盖移至 `ram-rootfs-module.nix` 并由 `expr.nix` 引入，默认 RAM 流程不变。
+- `build/nixos-test/build-push-image.sh [--persistent] [--out PATH]`（或
+  `PERSISTENT=1`）：仅持久化模式在 `BOOTARGS_EXTRA` 追加 `cezanne.rootfs=persistent`，
+  默认输出 `artifacts/recovery-nixos-push-persistent.img`；无参数保持原 RAM 镜像输出
+  与 cmdline。
+- 离线验证：`sh -n`/`bash -n`、函数级假设备分支测试（持久化成功、挂载失败回退、
+  标签缺失回退、RAM 强制模式）、小目录 rootfs 镜像生成 + `blkid`/`fsck` 校验；未构建
+  完整 NixOS 闭包或真机验证。
+- 真机前仍需授权步骤（均未执行）：用 `expr-persistent.nix` 重建 rootfs 并打包；
+  `make-rootfs-image.sh` 生成镜像；明确授权后选择承载分区（写入 `userdata` 会清除原
+  Android 数据，需先备份/确认）并写入镜像、核对 `blkid`；构建并授权刷入
+  `--persistent` boot/recovery 镜像；验证首次挂载、stage2、fstab/remount、数据持久化，
+  以及镜像缺失/损坏时的 RAM 回退。Phonewave `device.toml`/tail 集成未完成。
+- 风险：ext4 文件属主 0:0 依赖 userns 映射；默认 6G 需按目标分区调整；initramfs 无
+  udev 依赖 block 扫描识别 label；userdata 写入不可逆且需单独授权。

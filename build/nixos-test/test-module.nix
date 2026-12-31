@@ -93,15 +93,9 @@ in
   boot.initrd.kernelModules = lib.mkForce [ ];
   boot.kernelModules = lib.mkForce [ ];
 
-  # RAM tmpfs rootfs: do not ask systemd/fsck to mount an ext4 root by label.
-  fileSystems."/" = lib.mkForce {
-    device = "tmpfs";
-    fsType = "tmpfs";
-    options = [
-      "rw"
-      "size=5G"
-    ];
-  };
+  # Root filesystem is selected by the thin test module layered on top:
+  # ram-rootfs-module.nix for the RAM push flow, persistent-test-module.nix for
+  # the ext4 rootfs labeled cezanne-root.
 
   # USB ACM console for logs/debugging (existing recovery init creates ttyGS0).
   systemd.services.serial-getty-ttyGS0 = {

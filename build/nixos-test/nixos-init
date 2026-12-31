@@ -23,6 +23,97 @@ log() {
 	return 0
 }
 
+ROOT_LABEL_DEV=${CEZANNE_ROOT_DEV:-/dev/disk/by-label/cezanne-root}
+ROOT_MODE=auto
+if [ -r /proc/cmdline ]; then
+	read -r CMDLINE < /proc/cmdline || CMDLINE=
+	for arg in $CMDLINE; do
+		case "$arg" in
+			cezanne.rootfs=ram) ROOT_MODE=ram ;;
+			cezanne.rootfs=persistent) ROOT_MODE=persistent ;;
+		esac
+	done
+fi
+
+find_persistent_root() {
+	PERSISTENT_DEV=
+	if [ -e "$ROOT_LABEL_DEV" ]; then
+		PERSISTENT_DEV=$ROOT_LABEL_DEV
+		return 0
+	fi
+	# No udev in initramfs: devtmpfs has no by-label symlinks, so scan block
+	# devices for an ext4 superblock with s_label = cezanne-root.
+	for u in /sys/class/block/*/uevent; do
+		[ -e "$u" ] || continue
+		b=${u%/uevent}
+		n=${b##*/}
+		case "$n" in
+			loop*) continue ;;
+		esac
+		dev=/dev/$n
+		[ -b "$dev" ] || continue
+		label=
+		if command -v blkid >/dev/null 2>&1; then
+			label=$(blkid -o value -s LABEL "$dev" 2>/dev/null)
+		elif busybox blkid >/dev/null 2>&1; then
+			label=$(busybox blkid -o value -s LABEL "$dev" 2>/dev/null)
+		fi
+		if [ "$label" != "cezanne-root" ]; then
+			# ext4 superblock label at byte offset 1144 (0x478), 16 bytes.
+			label=$(dd if="$dev" bs=1 skip=1144 count=16 2>/dev/null | tr -d '\0')
+		fi
+		if [ "$label" = "cezanne-root" ]; then
+			PERSISTENT_DEV=$dev
+			return 0
+		fi
+	done
+	return 1
+}
+
+try_mount_persistent_root() {
+	if ! find_persistent_root; then
+		log "persistent root not found (label cezanne-root at $ROOT_LABEL_DEV)"
+		return 1
+	fi
+	log "persistent root candidate: $PERSISTENT_DEV"
+	if mount -t ext4 -o rw,noatime "$PERSISTENT_DEV" /newroot; then
+		if [ -L /newroot/sbin/init ] && [ -d /newroot/nix/store ]; then
+			log "persistent root mounted: $PERSISTENT_DEV on /newroot"
+			return 0
+		fi
+		log "persistent root $PERSISTENT_DEV invalid (missing /sbin/init or /nix/store); unmounting"
+		umount /newroot 2>/dev/null
+		return 1
+	fi
+	log "mount persistent root $PERSISTENT_DEV failed; falling back to RAM rootfs"
+	umount /newroot 2>/dev/null
+	return 1
+}
+
+switch_root_nixos() {
+	mkdir -p /newroot/dev /newroot/dev/pts /newroot/dev/shm /newroot/proc /newroot/sys /newroot/run /newroot/tmp
+	mount -t devtmpfs devtmpfs /newroot/dev 2>/dev/null
+	mount -t devpts devpts /newroot/dev/pts 2>/dev/null
+	mount -t tmpfs -o mode=1777,size=64M tmpfs /newroot/dev/shm 2>/dev/null
+	mount -t proc proc /newroot/proc 2>/dev/null
+	mount -t sysfs sysfs /newroot/sys 2>/dev/null
+	mount -t tmpfs -o mode=0755,size=256M tmpfs /newroot/run 2>/dev/null
+	mount -t tmpfs -o mode=1777,size=512M tmpfs /newroot/tmp 2>/dev/null
+	log "pseudo filesystems mounted; switching root to NixOS stage 2"
+	# Survive switch_root: relay kernel/systemd kmsg logs to the USB ACM port so
+	# early boot hangs remain diagnosable even if getty/sshd never start.
+	if [ -e /dev/ttyGS0 ]; then
+		(busybox sh -c 'while :; do busybox cat /dev/kmsg 2>/dev/null; done' >/dev/ttyGS0 2>&1) &
+	fi
+	[ -n "${SHELL_PID:-}" ] && kill "$SHELL_PID" 2>/dev/null
+	[ -n "${RECV_PID:-}" ] && kill "$RECV_PID" 2>/dev/null
+	[ -n "${SERIAL_PID:-}" ] && kill "$SERIAL_PID" 2>/dev/null
+	umount /run 2>/dev/null
+	umount /tmp 2>/dev/null
+	sync
+	exec switch_root /newroot /sbin/init
+}
+
 log "init start $(uname -a) configfs_rc=$CFS_RC"
 
 # One-shot recovery boot: clear only the first 32 bytes (BCB) of misc.
@@ -132,6 +223,20 @@ else
 	log "no net iface found"
 fi
 
+# Root selection: prefer a persistent ext4 rootfs labeled cezanne-root when
+# present; otherwise (or on any mount/validation failure) use the RAM receiver.
+if [ "$ROOT_MODE" = "ram" ]; then
+	log "cezanne.rootfs=ram requested; using RAM rootfs receiver"
+else
+	if [ "$ROOT_MODE" = "persistent" ]; then
+		log "cezanne.rootfs=persistent requested; probing persistent root"
+	fi
+	if try_mount_persistent_root; then
+		switch_root_nixos
+	fi
+	log "falling back to RAM rootfs receiver on ports 44322/44323"
+fi
+
 # NixOS test rootfs in RAM (3.31 GiB closure; 5 GiB cap; device has 8 GB RAM).
 mount -t tmpfs -o size=5G tmpfs /newroot 2>/dev/null || mount -t tmpfs tmpfs /newroot 2>/dev/null
 log "tmpfs mounted on /newroot"
@@ -186,25 +291,4 @@ fi
 log "audit: files=$(busybox find /newroot -type f | wc -l) links=$(busybox find /newroot -type l | wc -l) size_kb=$(du -sk /newroot | awk '{print $1}')"
 
 # Mount the pseudo filesystems used by NixOS stage 2 / systemd.
-mkdir -p /newroot/dev /newroot/dev/pts /newroot/dev/shm /newroot/proc /newroot/sys /newroot/run /newroot/tmp
-mount -t devtmpfs devtmpfs /newroot/dev 2>/dev/null
-mount -t devpts devpts /newroot/dev/pts 2>/dev/null
-mount -t tmpfs -o mode=1777,size=64M tmpfs /newroot/dev/shm 2>/dev/null
-mount -t proc proc /newroot/proc 2>/dev/null
-mount -t sysfs sysfs /newroot/sys 2>/dev/null
-mount -t tmpfs -o mode=0755,size=256M tmpfs /newroot/run 2>/dev/null
-mount -t tmpfs -o mode=1777,size=512M tmpfs /newroot/tmp 2>/dev/null
-log "pseudo filesystems mounted; switching root to NixOS stage 2"
-
-# Survive switch_root: relay kernel/systemd kmsg logs to the USB ACM port so
-# early boot hangs remain diagnosable even if getty/sshd never start.
-if [ -e /dev/ttyGS0 ]; then
-	(busybox sh -c 'while :; do busybox cat /dev/kmsg 2>/dev/null; done' >/dev/ttyGS0 2>&1) &
-fi
-
-kill "$SHELL_PID" 2>/dev/null
-kill "$RECV_PID" 2>/dev/null
-[ -n "${SERIAL_PID:-}" ] && kill "$SERIAL_PID" 2>/dev/null
-umount /run 2>/dev/null
-umount /tmp 2>/dev/null
-exec switch_root /newroot /sbin/init
+switch_root_nixos

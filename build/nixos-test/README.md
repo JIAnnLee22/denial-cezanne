@@ -31,5 +31,18 @@ The `fp_illumination.ko` module is an out-of-tree module built against the
 `build/nixos-test/fp-illumination/build.sh`.
 
 `test-module.nix` is the test-only NixOS configuration layered over the flake's
-cezanne configuration (RAM rootfs, prebuilt kernel/firmware/Mesa, Wi-Fi,
-Bluetooth/PipeWire, sensors, TEE and fingerprint services).
+cezanne configuration (prebuilt kernel/firmware/Mesa, Wi-Fi,
+Bluetooth/PipeWire, sensors, TEE and fingerprint services). `expr.nix` layers
+`ram-rootfs-module.nix` for the RAM tmpfs root; `expr-persistent.nix` layers
+`persistent-test-module.nix` for the ext4 root labeled `cezanne-root`.
+
+Persistent rootfs offline tooling (not yet device-validated):
+
+```sh
+# Build an ext4 image from the packed rootfs archive or build/nixos-test/rootfs
+bash build/nixos-test/make-rootfs-image.sh \
+  --input artifacts/nixos-rootfs-cezanne.tar.zst \
+  --output artifacts/cezanne-rootfs.ext4 --size 6G
+# Boot image requesting the persistent root (init still falls back to RAM)
+bash build/nixos-test/build-push-image.sh --persistent
+```
