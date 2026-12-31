@@ -131,11 +131,18 @@ compatible `mediatek,MT6885`）。本文件只记录已查证事实；未验证�
   checkpatch 0 error/warning。fix11 镜像 SHA
   `66c117618153e0b21bd0c7515a2afbd714dd98c1ef1103b6f09e2b4e3ee1f604`（待真机验证；
   CS35L41 DSP 固件/UCM/PipeWire 用户态尚未接入）。
-- **WiFi/BT 调研结论（MT6635/CONNAC2）**：Perpetua 树内 `mtk-consys`/`mt7921/soc`/
-  `btmtksoc` 仅支持 MT6877/MT6897；MT6885 的 CONN_HW_VER=0x20010000、WiFi chip 0x7915
-  (soc3_0)、BT BGF 0x20010000 与 MT6877 不同，不能只加 compatible。已并行启动 in-tree
-  支持任务：conninfra MT6885、BT MT6885、WiFi soc3_0 后端（最小可编译骨架，后续真机
-  验证 WFSYS 上电/固件下载/NVRAM 校准）；路线 A OOT vendor 模块仅作证据，未引入。
+- **WiFi/BT/conninfra MT6885 已离线集成（fix12，内核 HEAD `db525f4c5`，未真机验证）**：
+  12 个提交——conninfra（`mtk-consys` 新增 `mediatek,mt6885-consys`、16 个寄存器窗口/
+  CONN 域/MT6359 vcn13/vcn18/vcn33-1/vcn33-2、GPIO172-182 conn pinctrl、`CONFIG_MTK_CONSYS=y`）；
+  BT（`btmtksoc` 新增 `mediatek,mt6885-bt` 及 MT6885 RGU/CFG 偏移参数化、btif/btmtksoc
+  bindings、btif+bluetooth 节点、`CONFIG_BT_MTKSOC=y`）；WiFi（`mt7921/soc.c` 新增
+  `mediatek,mt6885-wifi` soc3_0 数据、WFSYS 上电/下电、WFDMA1 TX/WFDMA0 RX 最小支持、
+  ROM/RAM 固件名、`CONFIG_MT7921E=y`/`MT7921_SOC=y`）。离线验证：`devices/config`、
+  `Image modules dtbs`、`devices/check bdc940b88` EXIT=0、checkpatch 0 error（仅新文件
+  MAINTAINERS 警告）。**未实现/待真机**：WiFi 第二 ROM 镜像、NVRAM 校准（nvdata
+  APCFG/APRDEB/WIFI）、WFDMA1 扩展中断、mac80211 注册完整路径；BT 固件加载/校准/BTIF
+  时序；conninfra 上电/ACK/寄存器版本。路线 A OOT vendor 模块仅作证据，未引入。fix12 SHA
+  `5d33baa980a359d28a2d84046c299f260107ca268139cc00bef83835fb25c466`。
 - **持久化 rootfs 离线链路已提交（`71443cb`）**：`make-rootfs-image.sh` 生成
   LABEL=cezanne-root ext4；`nixos-init` 优先挂载持久化根并回退 RAM 接收；
   `persistent-test-module.nix`/`expr-persistent.nix`/`build-push-image.sh --persistent`；
