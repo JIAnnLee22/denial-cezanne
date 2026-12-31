@@ -43,9 +43,9 @@ compatible `mediatek,MT6885`）。本文件只记录已查证事实；未验证�
 - 仅作为设备证据；Perpetua 树（Linux 7.4.0，`perpetua/v7.4`）不引入 OOT/vendor/文本
   include/`of_machine_is_compatible`/`module_param` 使能硬件。
 
-## 当前 Perpetua 进度（`cezanne` 分支，HEAD `540624c01`，本地未 push）
+## 当前 Perpetua 进度（`cezanne` 分支，HEAD `dc20e405a`，本地未 push）
 
-基于 `perpetua/v7.4`（`bdc940b88`），已集成 93 个本地提交（全部位于
+基于 `perpetua/v7.4`（`bdc940b88`），已集成 97 个本地提交（全部位于
 `origin/perpetua/v7.4` 之上、未 push；分支未设 upstream；主工作树干净）：
 
 | 提交集 | 数量 | 内容 |
@@ -70,14 +70,15 @@ compatible `mediatek,MT6885`）。本文件只记录已查证事实；未验证�
 | 真机首测修复 | 5 | `drm/mediatek`: TE 中断触发帧（0027）→ DSI shadow/continue/ULPS（0026 DSI）→ mutex clear_mods 移到添加模块之前 → idle workqueue；`regulator: mt6360` 查找 `regulators` 容器节点 |
 | 充电/电池 | 4 | MT6359 fuel gauge binding → 路线 A 0014 gauge 驱动 + MFD cell/config → board MT6360 charger/OTG VBUS + gauge 完整电池 profile + `pmic_adc` label → config `BATTERY_MT6359=y` |
 | CPU DVFS/cpuhp/SVS | 9 | cpufreq MCUPM binding/驱动（0013+0032+0060 动态 OPP/CCI）→ cpuhp/CCI/SVS bindings → cpuhp + mtk-svs MT6885 banks（0059）→ config → dtsi CPU DVFS/idle/SVS 节点 → board CPU rails/MT6315_6 → SVS probe 重试（0077）→ 关闭 simpledrm 使 mediatek-drm 为 card0 |
+| USB/TCPC | 4 | mt6360-tcpc binding 增加 `richtek,vbus-regulator` → `tcpci_mt6360` 按 regulator-name 使用 MT6360 OTG boost（路线 A 0040；当前树已有 alert 使能，无需 0035）→ board DTS 增加 MT6360 tcpc/connector（无 P1 audio/FSA4480）→ config 内置 TYPEC/TCPM/TCPCI/MT6360/USB_ROLE_SWITCH |
 
 - 离线验证（各提交集均执行）：`devices/config cezanne`、`Image dtbs`（增量）无新增
   warning/error；`devices/check cezanne /dev/shm/perpetua-build/cezanne bdc940b88`
   EXIT=0（含 dt-schema、handoff identity；例外记录于 `devices/cezanne/dt-schema.known`）；
   `scripts/checkpatch.pl` 除新文件 `FILE_PATH_CHANGES` 外 0 error/warning。
 - 最新构建产物：`/dev/shm/perpetua-build/cezanne/arch/arm64/boot/Image`（当前 HEAD
-  SHA-256 `87dbfe7052ab0c2f07fa7cce77c76f262343adf784eaa2450a71fdb1983d9df8`，含
-  Panfrost+touch+panel+mtk-drm card0 + RTC/keys/AUXADC + 充电/gauge + CPU DVFS/SVS），
+  SHA-256 `f006de77ed121b4fd4049bf046d6ca0788f12ed962f102f79a17f27cf987e7ed`，含
+  Panfrost+touch+panel+mtk-drm card0 + RTC/keys/AUXADC + 充电/gauge + CPU DVFS/SVS + MT6360 TCPC），
   `mt6885-xiaomi-cezanne.dtb`；`devices/handoff/test` 本机 fixture 返回 0
   （`ready: the kernel boots its built-in tree`）。
   备用测试镜像（均未刷入）：
@@ -98,7 +99,9 @@ compatible `mediatek,MT6885`）。本文件只记录已查证事实；未验证�
   - `build-perpetua/perpetua-p0-boot-builtin-fix5-chg.img`
     SHA-256 `8101a919bd78b5b4e9c874ad3b1d15059da8e2cdca96a5f948b42581b32da8eb`（含 charger + MT6359 gauge）
   - `build-perpetua/perpetua-p0-boot-builtin-fix8-card0.img`
-    SHA-256 `a14b885593206f1df93dca1a562d9fa92a7e2ba4ba15450349408a160a0c03bb`（**真机当前运行版本**，CPU DVFS/SVS + mediatek-drm card0）
+    SHA-256 `a14b885593206f1df93dca1a562d9fa92a7e2ba4ba15450349408a160a0c03bb`（真机当前运行版本，CPU DVFS/SVS + mediatek-drm card0）
+  - `build-perpetua/perpetua-p0-boot-builtin-fix9-tcpc.img`
+    SHA-256 `f5078ae47ed7781495531cc1c1f77744fe962ee0980a4ea84b4087e0913b41db`（**待真机验证**：MT6360 TCPC/OTG VBUS）
 - 已验证（离线）：构建/检查/交接链路；上述所有离线提交。
 - **真机已验证（Perpetua 7.4.0+，最新 #28）**：设备从 fastboot 刷入
   `perpetua-p0-boot-builtin-fix3.img` 后完整启动至 initrd；`NIXOS-INIT` RNDIS 可用，
@@ -120,7 +123,7 @@ compatible `mediatek,MT6885`）。本文件只记录已查证事实；未验证�
   `DRM_SIMPLEDRM` 使 mediatek-drm 为 card0 后，`deniald --device /dev/dri/card0
   --render-device /dev/dri/renderD128`、Xwayland、Denial apps 正常运行，用户确认进入
   Denial 桌面。注意 `cezanne-sensor-cal.service` 仍卡住阻塞 multi-user.target，
-  modem/fp/wifi/TEE 等非 P0 服务在 NixOS 日志中失败（属后续项目）。
+  modem/fp/wifi/TEE 等非 P0 服务在 NixOS 日志中失败（属后续项目）；`cezanne-sensor-cal` 已因 `sensor hub not up`（60s 超时）失败退出，不再阻塞 multi-user（SCP 属 P2）。
 - **充电/电池真机已验证（fix5-chg，内核 #30）**：`mt6359-gauge` 启动即报告
   `4283 mV, -4 mA, 28.8 C, 89%`；`/sys/class/power_supply/battery` 有 capacity=89、
   voltage_now=4283000、current_now=-3051、temp=288、charge_now/charge_full；
