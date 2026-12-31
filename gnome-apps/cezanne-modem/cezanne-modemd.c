@@ -92,9 +92,11 @@
 static const struct {
 	const char *cmd;
 	int retry;
+	int wait_ms;
 } at_init[] = {
-	{ "AT", 30 }, { "AT+CMEE=1", 0 }, { "AT+ESIMS=1", 0 }, { "AT+EBOOT=0", 0 },
-	{ "AT+CFUN=0", 0 }, { "AT+CFUN=1", 0 }, { "AT+CMGF=0", 30 },
+	{ "AT", 30, 0 }, { "AT+CMEE=1", 0, 0 }, { "AT+ESIMS=1", 0, 0 },
+	{ "AT+EBOOT=0", 0, 0 }, { "AT+CFUN=0", 0, 2000 },
+	{ "AT+CFUN=1", 0, 3000 }, { "AT+CMGF=0", 30, 0 },
 };
 #define AT_STEPS	(int)(sizeof(at_init) / sizeof(*at_init))
 
@@ -2210,6 +2212,8 @@ static void at_begin(struct at *a)
 
 static void at_next(struct at *a)
 {
+	if (at_init[a->step].wait_ms)
+		usleep(at_init[a->step].wait_ms * 1000);
 	if (++a->step < AT_STEPS)
 		at_begin(a);
 	else

@@ -28,7 +28,8 @@ let
     fi
     echo 18800000.bluetooth > /sys/bus/platform/drivers/btmtksoc/bind || true
     for i in $(seq 100); do
-      btmgmt --index 0 info >/dev/null 2>&1 && break
+      S=$(btmgmt --index 0 info 2>/dev/null || true)
+      case "$S" in *"current settings:"*powered*) break;; esac
       sleep 0.1
     done
     P=$(mktemp -d)
