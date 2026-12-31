@@ -83,8 +83,9 @@
 #define NO_ATTR		-12
 
 /*
- * MIUI's RIL sends ESIMS / EBOOT before powering the radio; CFUN=4 then
- * brings the SIM up with RF off, the low-power state ModemManager expects.
+ * MIUI's RIL sends ESIMS / EBOOT before powering the radio. The MT6885
+ * modem only starts network search after a full CFUN=0 -> CFUN=1 cycle; a
+ * direct CFUN=4 -> CFUN=1 transition leaves CREG at stat 0 (not registered).
  * (command, seconds to keep retrying it): the AT task starts a moment after
  * the handshake, the SMS task (CMGF) only after the SIM is up.
  */
@@ -93,7 +94,7 @@ static const struct {
 	int retry;
 } at_init[] = {
 	{ "AT", 30 }, { "AT+CMEE=1", 0 }, { "AT+ESIMS=1", 0 }, { "AT+EBOOT=0", 0 },
-	{ "AT+CFUN=4", 0 }, { "AT+CMGF=0", 30 },
+	{ "AT+CFUN=0", 0 }, { "AT+CFUN=1", 0 }, { "AT+CMGF=0", 30 },
 };
 #define AT_STEPS	(int)(sizeof(at_init) / sizeof(*at_init))
 
