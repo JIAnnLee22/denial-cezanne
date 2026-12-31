@@ -111,9 +111,15 @@ compatible `mediatek,MT6885`）。本文件只记录已查证事实；未验证�
   `mali-g77 id 0x9080`、`/dev/dri/card0` 正常；GT9896 probe `firmware 0301001b sensor 1`、
   input1/input2 注册；VTP LDO2 enabled 3.0V；mtk-pmic-keys、mt6359 rtc、AUXADC 节点注册。
   触摸实际滑动手势、Panfrost 实际渲染负载待 rootfs/合成器验证；UFS/MT6360 子节点告警仍存在。
-- 设备当前状态：运行 `fix9-tcpc` 镜像并已重新推送 NixOS rootfs（RAM），`denial.service`
-  与 `sshd` active，**已进入 Denial 桌面**；SSH root@172.16.42.1 可达，card0=mediatek-drm、
-  card1=Panfrost、renderD128 可用；boot 分区为 fix9 镜像，misc BCB 已清除。
+- 设备当前状态：运行 `fix10-backlight` 镜像并已重新推送 NixOS rootfs（RAM），`denial.service`
+  与 `sshd` active；SSH root@172.16.42.1 可达，card0=mediatek-drm、card1=Panfrost、
+  renderD128 可用；boot 分区为 fix10 镜像，misc BCB 已清除。
+- **背光/亮度真机已验证（fix10，内核 HEAD `507470a45`）**：删除 kick 驱动重复注册的
+  `panel0-backlight` 后，`/sys/class/backlight` 仅剩 J10 面板的 `1400e000.dsi.0`
+  （max_brightness=2047，默认 1024/1023）；initrd 写 1024 成功，NixOS 下写 900 读回 676
+  （面板曲线）成功，`systemd-backlight@backlight:1400e000.dsi.0` active (exited, status=0)，
+  failed 服务降为 4 项（fp/tee/wifi/wpa_supplicant）。fix10 SHA
+  `15007e35fd05894dc1b3834a03ea8abe66ffaa6a50f1c07ff6a0b8fadba6654e`。
 - **USB/TCPC 真机已验证（fix9）**：`mt6360-tcpc` 驱动绑定成功，`/sys/class/typec/port0`
   注册，data_role 支持 host/device、power_role 支持 source/sink（当前 sink/device），
   MT6360 charger `online=1 status=Full`；rootfs 推送 4.2GB 成功、sshd 与 denial.service 正常。
