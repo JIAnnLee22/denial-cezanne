@@ -147,6 +147,25 @@ compatible `mediatek,MT6885`）。本文件只记录已查证事实；未验证�
   LABEL=cezanne-root ext4；`nixos-init` 优先挂载持久化根并回退 RAM 接收；
   `persistent-test-module.nix`/`expr-persistent.nix`/`build-push-image.sh --persistent`；
   未写 userdata、未真机验证，写入 userdata 需另行授权。
+- **基带 MT6885 已离线集成（fix13，内核 HEAD `ba0e9aa91`，未真机验证）**：6 个提交——
+  CCCI binding + pericfg/syscon compatibles；MT6885 MD 电源域（ID 10、SPM 0x300/0x16c、
+  ext buck iso 0x398、bus-prot 0x2a0/0xb84/0xbb8）；`mtk_ccci` MT6885 SoC 数据（中断
+  78/194/195/209、时钟、SPM 上电、CCIF4/5 peer reset、CCB 头、SMEM 固定布局 fallback）；
+  dtsi `infracfg_ao_mem`/`pericfg`/`modem@10209000` 与 board reserved-memory（ccci tag、
+  md-mem、NC/C smem/dfd/usip）及 SIM pinctrl；config `GNSS=y`/`WWAN=y`/`MTK_CCCI=y`。
+  离线验证：`devices/config`、`Image modules dtbs`、`devices/check bdc940b88` EXIT=0、
+  checkpatch 0 error/warning。**未实现/待真机**：LK tag/SMEM 布局核对、EMI MPU 域、
+  用户态 `/dev/wwan0at0`/`ccci_sys` 端口与 ModemManager rules、SIM 冷启动。
+- **音频用户态离线模块已提交（denial-cezanne `93e1856`/`428ac9f`）**：新增
+  `nixos/modules/cezanne-audio.nix`（`cezanne.audio.enable`：PipeWire/WirePlumber、合并
+  UCM2 树、`ALSA_CONFIG_UCM2`）与 `nixos/packages/cezanne-amp-usecase.nix`（固件路径适配），
+  `test-module.nix` 强制启用；离线 `nix-instantiate --parse`/eval/单包构建通过。
+  **待真机/固件**：CS35L41 DSP 固件与 delta tuning 从本地 stock 提取并放入
+  `hardware.firmware`；`cezanne-audio-init`（DSP preload/校准/增益）未移植；卡名与 UCM 对齐、
+  PipeWire/`alsaucm`/`aplay`/`arecord` 待验证。
+- **fix13 综合镜像**：`build-perpetua/perpetua-p0-boot-builtin-fix13-audio-conn-wifi-bt-ccci.img`
+  SHA-256 `5b946c299335411e53aa3335975d5edf899c7deed33fc202c3509b58dc49a39d`（含音频、
+  conninfra/BT/WiFi、基带 CCCI；待真机验证）。
 - **USB/TCPC 真机已验证（fix9）**：`mt6360-tcpc` 驱动绑定成功，`/sys/class/typec/port0`
   注册，data_role 支持 host/device、power_role 支持 source/sink（当前 sink/device），
   MT6360 charger `online=1 status=Full`；rootfs 推送 4.2GB 成功、sshd 与 denial.service 正常。
