@@ -60,6 +60,8 @@ let
   });
 in
 {
+  imports = [ ./cezanne-audio.nix ];
+
   options.cezanne = {
     enable = lib.mkEnableOption "Redmi K30 Ultra (cezanne, MT6885) hardware support";
 
